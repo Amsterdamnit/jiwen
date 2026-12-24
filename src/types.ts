@@ -617,6 +617,11 @@ export interface Asset {
   valueTrackingEnabled: boolean
   purchasePriceCny: number
   purchaseDate: string
+  /** Optional fields added in 1.3; older records normalize to empty strings. */
+  purchasePlatform?: string
+  soldDate?: string
+  soldPriceCny?: number
+  event?: string
   photoDataUrl: string
   note: string
   serviceCategory?: ServiceCategory
@@ -647,6 +652,10 @@ export interface AssetFormValues {
   valueTrackingEnabled: boolean
   purchasePriceCny: string
   purchaseDate: string
+  purchasePlatform: string
+  soldDate: string
+  soldPriceCny: string
+  event: string
   photoDataUrl: string
   note: string
   serviceCategory: ServiceCategory
@@ -662,8 +671,50 @@ export interface AssetFormValues {
 }
 
 export interface BackupPayload {
-  version: 2
+  version: 3
   exportedAt: string
   assets: Asset[]
   settings: Settings
+  ledger: LedgerEntry[]
+}
+
+export type LedgerKind = 'expense' | 'income'
+
+export const ledgerExpenseCategories = [
+  '餐饮',
+  '交通',
+  '购物',
+  '居住',
+  '日用',
+  '娱乐',
+  '医疗',
+  '教育',
+  '人情',
+  '其他',
+] as const
+
+export const ledgerIncomeCategories = [
+  '工资',
+  '奖金',
+  '理财',
+  '兼职',
+  '报销',
+  '其他',
+] as const
+
+export type LedgerCategory = string
+
+/**
+ * A simple bookkeeping record. Amounts are stored in CNY and dates use the
+ * local `YYYY-MM-DD` key format shared with the asset records.
+ */
+export interface LedgerEntry {
+  id: string
+  kind: LedgerKind
+  amountCny: number
+  category: LedgerCategory
+  date: string
+  note: string
+  createdAt: string
+  updatedAt: string
 }

@@ -20,6 +20,8 @@ vi.mock('./lib/storage', () => ({
   loadAssets: mocks.loadAssets, loadSettings: mocks.loadSettings, saveSettings: mocks.saveSettings,
   saveAsset: vi.fn(), deleteAsset: vi.fn(), replaceAllData: mocks.replaceAllData,
   clearDemoAssets: vi.fn(), initializeFreshData: vi.fn(), updateCustomSubcategory: vi.fn(),
+  loadLedgerEntries: vi.fn(async () => []), saveLedgerEntry: vi.fn(async () => undefined),
+  deleteLedgerEntry: vi.fn(async () => undefined),
   defaultSettings: { dailyCostMode: 'inclusive', theme: 'system', hasSeededDemoData: true, customSubcategories: [] },
 }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'ios' } }))

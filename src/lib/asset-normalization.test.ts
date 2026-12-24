@@ -71,6 +71,23 @@ describe('asset normalization', () => {
     expect(normalized.serviceCategory).toBe(expectedCategory)
   })
 
+  it('normalizes new item fields for older records', () => {
+    const normalized = normalizeAsset({
+      ...({} as Partial<Asset>),
+      name: '旧物品',
+      purchasePlatform: ' 淘宝 ',
+      soldDate: 'not-a-date',
+      event: ' 游戏消费 ',
+    } as Partial<Asset>)
+
+    expect(normalized).toMatchObject({
+      purchasePlatform: '淘宝',
+      soldDate: '',
+      soldPriceCny: 0,
+      event: '游戏消费',
+    })
+  })
+
   it.each([
     ['智能穿戴', '智能手表', '穿戴'],
     ['游戏机', '游戏设备', '数码'],

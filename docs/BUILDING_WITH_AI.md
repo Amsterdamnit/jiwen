@@ -1,6 +1,6 @@
-# 构建知物：一次以产品判断驱动的 AI 协作
+# 构建几文：一次以产品判断驱动的 AI 协作
 
-知物不是为了演示 AI 而制作的原型。它首先是一个要被真实使用的产品，AI 是实现过程中的协作方式。
+几文不是为了演示 AI 而制作的原型。它首先是一个要被真实使用的产品，AI 是实现过程中的协作方式。
 
 ## 问题从哪里开始
 
@@ -11,7 +11,7 @@
 - 哪些订阅即将续费，哪些服务长期没有被重新审视？
 - 实体物品与数字服务能否用同一套价值语言理解？
 
-因此，知物把“拥有时间”“日均成本”和“下一关键日期”设为核心信息，而不是把自己扩展成另一套复杂账本。
+因此，几文把“拥有时间”“日均成本”和“下一关键日期”设为核心信息，而不是把自己扩展成另一套复杂账本。
 
 ## 产品原则
 
@@ -61,12 +61,12 @@ Codex 主要负责：
 
 AI 降低了实现成本，但没有替代产品责任。范围是否合理、体验是否清晰、数据是否安全、版本是否能够发布，仍然需要人作出判断并承担结果。
 
-知物会继续把产品文档、测试和实现放在同一个公开仓库中，让这些判断可以被观察、讨论和改进。
+几文会继续把产品文档、测试和实现放在同一个公开仓库中，让这些判断可以被观察、讨论和改进。
 
 ---
 
 ## English summary
 
-Zhiwu is a real local-first product built through a human-led, AI-assisted delivery loop. The initiator owns product definition, UI and interaction design, prioritization, acceptance, and test strategy. Codex performs most engineering implementation and automated test work against those specifications.
+JiWen is a real local-first product built through a human-led, AI-assisted delivery loop. The initiator owns product definition, UI and interaction design, prioritization, acceptance, and test strategy. Codex performs most engineering implementation and automated test work against those specifications.
 
 The workflow is iterative rather than one-shot generation: define the user problem, specify observable behavior, implement, inspect the running product, give concrete acceptance feedback, and protect the result with regression tests. AI reduces implementation cost; it does not remove human product responsibility.

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">知物</string>
-    <string name="title_activity_main">知物</string>
-    <string name="package_name">app.zhiwu.mobile</string>
-    <string name="custom_url_scheme">app.zhiwu.mobile</string>
+    <string name="app_name">几文</string>
+    <string name="title_activity_main">几文</string>
+    <string name="package_name">app.jiwen.mobile</string>
+    <string name="custom_url_scheme">app.jiwen.mobile</string>
 </resources>

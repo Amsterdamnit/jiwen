@@ -17,12 +17,26 @@ export interface PortfolioSummary {
   leastValue: ComputedAsset | null
 }
 
+export interface EventAssetGroup {
+  name: string
+  assets: ComputedAsset[]
+  summary: PortfolioSummary
+}
+
+function isValidDateKey(value: string | undefined): value is string {
+  return Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value))
+}
+
 export function getHeldDays(
   purchaseDate: string,
   mode: DailyCostMode,
   todayKey = toLocalDateKey(),
+  soldDate?: string,
 ) {
-  const elapsedDays = diffLocalDays(purchaseDate, todayKey)
+  // A sold item stops accruing daily cost on its sale date. Ignore future or
+  // malformed sale dates so they can never extend the holding period.
+  const endKey = isValidDateKey(soldDate) && soldDate <= todayKey ? soldDate : todayKey
+  const elapsedDays = diffLocalDays(purchaseDate, endKey)
   const rawDays = mode === 'inclusive' ? elapsedDays + 1 : elapsedDays
 
   return Math.max(1, rawDays)
@@ -43,7 +57,7 @@ export function computeAsset(
   todayKey = toLocalDateKey(),
 ): ComputedAsset {
   const daysHeld = asset.purchaseDate
-    ? getHeldDays(asset.purchaseDate, settings.dailyCostMode, todayKey)
+    ? getHeldDays(asset.purchaseDate, settings.dailyCostMode, todayKey, asset.soldDate)
     : null
 
   if (!asset.valueTrackingEnabled) {
@@ -110,4 +124,44 @@ export function formatDailyCny(value: number) {
 
 export function formatAssetDailyCost(asset: Pick<ComputedAsset, 'dailyCost'>) {
   return asset.dailyCost === null ? '仅记录' : formatDailyCny(asset.dailyCost)
+}
+
+/**
+ * Event-tagged items are tracked apart from the main collection. Each event
+ * gets its own totals so it never inflates the overall summary or list.
+ */
+export function groupAssetsByEvent(
+  assets: Asset[],
+  settings: Pick<Settings, 'dailyCostMode'>,
+  todayKey = toLocalDateKey(),
+): EventAssetGroup[] {
+  const grouped = new Map<string, Asset[]>()
+
+  for (const asset of assets) {
+    if (asset.kind === 'service') continue
+    const name = asset.event?.trim()
+    if (!name) continue
+    const list = grouped.get(name)
+    if (list) list.push(asset)
+    else grouped.set(name, [asset])
+  }
+
+  return [...grouped.entries()]
+    .map(([name, items]) => {
+      const computed = items
+        .map((item) => computeAsset(item, settings, todayKey))
+        .sort((a, b) => {
+          if (a.dailyCost === null && b.dailyCost === null) return 0
+          if (a.dailyCost === null) return 1
+          if (b.dailyCost === null) return -1
+          return b.dailyCost - a.dailyCost
+        })
+
+      return {
+        name,
+        assets: computed,
+        summary: summarizePortfolio(items, settings, todayKey),
+      }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
 }

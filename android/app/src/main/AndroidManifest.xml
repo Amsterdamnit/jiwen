@@ -3,9 +3,9 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/zhiwu_launcher"
+        android:icon="@mipmap/jiwen_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/zhiwu_launcher"
+        android:roundIcon="@mipmap/jiwen_launcher"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 

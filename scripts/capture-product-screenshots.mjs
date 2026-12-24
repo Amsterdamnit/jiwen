@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright'
 
-const baseUrl = process.env.ZHIWU_SCREENSHOT_URL || 'http://127.0.0.1:4173'
+const baseUrl = process.env.JIWEN_SCREENSHOT_URL || 'http://127.0.0.1:4173'
 const outputDir = path.resolve('docs/images')
 
 await mkdir(outputDir, { recursive: true })

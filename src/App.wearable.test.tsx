@@ -9,6 +9,8 @@ const storage = vi.hoisted(() => ({
   loadAssets: vi.fn(), loadSettings: vi.fn(), saveAsset: vi.fn(async () => undefined),
   saveSettings: vi.fn(async () => undefined), deleteAsset: vi.fn(async () => undefined),
   replaceAllData: vi.fn(async () => undefined), clearDemoAssets: vi.fn(async () => []),
+  loadLedgerEntries: vi.fn(async () => []), saveLedgerEntry: vi.fn(async () => undefined),
+  deleteLedgerEntry: vi.fn(async () => undefined),
 }))
 vi.mock('./lib/storage', () => ({
   ...storage,
@@ -78,7 +80,6 @@ describe('wearable categories', () => {
       category: '穿戴', subcategory: '鞋靴', name: '一双鞋',
     })))
     fireEvent.click(screen.getByRole('button', { name: '清单' }))
-    fireEvent.click(screen.getByRole('button', { name: '穿戴' }))
     expect(screen.getByRole('button', { name: /一双鞋/ })).toBeInTheDocument()
   })
 
@@ -138,7 +139,6 @@ describe('wearable categories', () => {
     storage.loadAssets.mockResolvedValue([migrated])
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '清单' }, { timeout: 2500 }))
-    fireEvent.click(screen.getByRole('button', { name: '家居' }))
     fireEvent.click(screen.getByRole('button', { name: /旧锅/ }))
     const detail = screen.getByRole('dialog', { name: '物品详情' })
     expect(within(detail).getByText('家居 / 平底锅')).toBeInTheDocument()
@@ -159,7 +159,6 @@ describe('wearable categories', () => {
     })
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '清单' }, { timeout: 2500 }))
-    fireEvent.click(screen.getByRole('button', { name: '日用' }))
     fireEvent.click(screen.getByRole('button', { name: /历史物品/ }))
     fireEvent.click(within(screen.getByRole('dialog', { name: '物品详情' })).getByRole('button', { name: '编辑' }))
     const form = screen.getByRole('dialog', { name: '编辑物品' })

@@ -10,6 +10,8 @@ const storage = vi.hoisted(() => ({
   updateCustomSubcategory: vi.fn(async () => undefined),
   deleteAsset: vi.fn(async () => undefined), replaceAllData: vi.fn(async () => undefined),
   clearDemoAssets: vi.fn(async () => []),
+  loadLedgerEntries: vi.fn(async () => []), saveLedgerEntry: vi.fn(async () => undefined),
+  deleteLedgerEntry: vi.fn(async () => undefined),
 }))
 vi.mock('./lib/storage', () => ({
   ...storage,

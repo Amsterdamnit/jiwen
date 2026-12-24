@@ -6,7 +6,7 @@ export function AboutSettings() {
   return (
     <div className="settings-group about-settings">
       <div className="settings-group-heading">
-        <h2>关于知物</h2>
+        <h2>关于几文</h2>
         <span>v{appVersion}</span>
       </div>
       <div className="about-settings-rows">
@@ -17,7 +17,7 @@ export function AboutSettings() {
             <ChevronDown size={17} className="privacy-chevron" />
           </summary>
           <div className="privacy-copy">
-            <p>物品和服务记录保存在当前设备，知物不主动上传这些记录，也不需要注册账号。</p>
+            <p>物品、服务和记账记录保存在当前设备，几文不主动上传这些记录，也不需要注册账号。</p>
             <p>卸载应用、清理数据或更换设备前，请先导出 JSON 备份。备份包含你的个人记录，请妥善保管。</p>
             <p>服务期限需要打开应用查看，目前没有系统到期通知。</p>
             {feedbackUrl && <p>意见反馈会打开第三方表单，只有你主动填写并提交的内容会发送给表单平台及开发者，物品清单不会自动附带。</p>}

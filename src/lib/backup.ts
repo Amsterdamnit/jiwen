@@ -1,14 +1,23 @@
-import { getCategoryDisplayName, normalizeCategoryPair, type Asset, type BackupPayload, type Settings } from '../types'
+import {
+  getCategoryDisplayName,
+  normalizeCategoryPair,
+  type Asset,
+  type BackupPayload,
+  type LedgerEntry,
+  type Settings,
+} from '../types'
 import { normalizeAsset } from './asset-normalization'
 import { normalizeCustomSubcategories } from './custom-subcategories'
+import { isValidLedgerDateKey, normalizeLedgerEntries } from './ledger'
 import { defaultSettings } from './settings-defaults'
 
-export function createBackup(assets: Asset[], settings: Settings): BackupPayload {
+export function createBackup(assets: Asset[], settings: Settings, ledger: LedgerEntry[] = []): BackupPayload {
   return {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     assets,
     settings,
+    ledger,
   }
 }
 
@@ -17,11 +26,13 @@ export function parseBackup(raw: unknown) {
     throw new Error('导入文件格式不正确')
   }
 
-  const payload = raw as { version?: number; assets?: unknown[]; settings?: unknown }
+  const payload = raw as { version?: number; assets?: unknown[]; settings?: unknown; ledger?: unknown }
 
-  if (![1, 2].includes(payload.version ?? 0) || !Array.isArray(payload.assets)) {
+  if (![1, 2, 3].includes(payload.version ?? 0) || !Array.isArray(payload.assets)) {
     throw new Error('导入文件版本不支持')
   }
+
+  validateLedger(payload.ledger)
 
   const ids = new Set<string>()
   payload.assets.forEach((value, index) => {
@@ -49,16 +60,22 @@ export function parseBackup(raw: unknown) {
     if (asset[amountField] === undefined) {
       throw new Error(`${label}的金额缺失，未导入任何数据`)
     }
-    for (const field of ['purchasePriceCny', 'serviceAmountCny'] as const) {
+    for (const field of ['purchasePriceCny', 'serviceAmountCny', 'soldPriceCny'] as const) {
       const amount = asset[field]
       if (amount !== undefined && (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0)) {
         throw new Error(`${label}的金额无效，未导入任何数据`)
       }
     }
-    for (const field of ['purchaseDate', 'nextEventDate'] as const) {
+    for (const field of ['purchaseDate', 'nextEventDate', 'soldDate'] as const) {
       const date = asset[field]
       if (date !== undefined && date !== '' && !isValidDate(date)) {
         throw new Error(`${label}的日期无效，未导入任何数据`)
+      }
+    }
+    for (const field of ['purchasePlatform', 'event'] as const) {
+      const text = asset[field]
+      if (text !== undefined && typeof text !== 'string') {
+        throw new Error(`${label}的内容格式不正确，未导入任何数据`)
       }
     }
   })
@@ -84,7 +101,43 @@ export function parseBackup(raw: unknown) {
   return {
     assets: payload.assets.map((asset) => normalizeAsset(asset as Partial<Asset>)),
     settings: normalizeImportedSettings(payload.settings),
+    ledger: normalizeLedgerEntries(payload.ledger),
   }
+}
+
+function validateLedger(ledger: unknown) {
+  if (ledger === undefined) return
+  if (!Array.isArray(ledger)) {
+    throw new Error('备份中的记账记录格式不正确，未导入任何数据')
+  }
+
+  const ids = new Set<string>()
+  ledger.forEach((value, index) => {
+    const label = `第 ${index + 1} 笔记账`
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error(`${label}格式不正确，未导入任何数据`)
+    }
+    const entry = value as Record<string, unknown>
+    if (typeof entry.id !== 'string' || !entry.id.trim() || ids.has(entry.id)) {
+      throw new Error(`${label}的标识缺失或重复，未导入任何数据`)
+    }
+    ids.add(entry.id)
+    if (entry.kind !== 'expense' && entry.kind !== 'income') {
+      throw new Error(`${label}的收支类型无效，未导入任何数据`)
+    }
+    const amount = entry.amountCny
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+      throw new Error(`${label}的金额无效，未导入任何数据`)
+    }
+    if (!isValidLedgerDateKey(entry.date)) {
+      throw new Error(`${label}的日期无效，未导入任何数据`)
+    }
+    for (const field of ['category', 'note'] as const) {
+      if (entry[field] !== undefined && typeof entry[field] !== 'string') {
+        throw new Error(`${label}的内容格式不正确，未导入任何数据`)
+      }
+    }
+  })
 }
 
 function isValidDate(value: unknown) {
@@ -122,6 +175,10 @@ export function buildCsv(assets: Asset[]) {
     '下次关键日期',
     '自动续费',
     '备注',
+    '购入平台',
+    '卖出时间',
+    '卖出价格',
+    '事件分类',
   ]
   const rows = assets.map((asset) => [
     asset.kind === 'service' ? '服务' : '物品',
@@ -137,6 +194,10 @@ export function buildCsv(assets: Asset[]) {
     asset.kind === 'service' ? asset.nextEventDate : '',
     asset.kind === 'service' ? asset.autoRenew === false ? '否' : '是' : '',
     asset.note,
+    asset.kind === 'service' ? '' : asset.purchasePlatform ?? '',
+    asset.kind === 'service' ? '' : asset.soldDate ?? '',
+    asset.kind === 'service' ? '' : asset.soldPriceCny ? String(asset.soldPriceCny) : '',
+    asset.kind === 'service' ? '' : asset.event ?? '',
   ])
 
   return `\uFEFF${[header, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\n')}`

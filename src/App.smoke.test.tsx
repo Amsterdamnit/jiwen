@@ -48,7 +48,7 @@ describe('App startup', () => {
     await replaceAllData([], defaultSettings)
     render(<App />)
 
-    const welcome = await screen.findByRole('dialog', { name: '欢迎使用知物' }, { timeout: 2500 })
+    const welcome = await screen.findByRole('dialog', { name: '欢迎使用几文' }, { timeout: 2500 })
     expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '新增物品' })).not.toBeInTheDocument()
     expect(screen.getByTitle('新增物品').closest('.app-shell')).toHaveAttribute('inert')
@@ -73,7 +73,7 @@ describe('App startup', () => {
     await replaceAllData([], defaultSettings)
     render(<App />)
 
-    const welcome = await screen.findByRole('dialog', { name: '欢迎使用知物' }, { timeout: 2500 })
+    const welcome = await screen.findByRole('dialog', { name: '欢迎使用几文' }, { timeout: 2500 })
     fireEvent.click(within(welcome).getByRole('button', { name: '看看示例' }))
     expect(await screen.findByText('含示例数据，已计入统计')).toBeInTheDocument()
     expect(await loadAssets()).toHaveLength(7)

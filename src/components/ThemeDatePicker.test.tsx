@@ -59,7 +59,7 @@ describe('ThemeDatePicker', () => {
     fireEvent.click(screen.getByRole('button', { name: '开始日期：选择日期' }))
     expect(screen.getByRole('dialog', { name: '选择开始日期' })).toBeInTheDocument()
 
-    fireEvent(window, new Event('zhiwu:close-date-picker'))
+    fireEvent(window, new Event('jiwen:close-date-picker'))
     expect(screen.queryByRole('dialog', { name: '选择开始日期' })).not.toBeInTheDocument()
     expect(onChange).not.toHaveBeenCalled()
   })

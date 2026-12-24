@@ -22,20 +22,20 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: '知物',
-        short_name: '知物',
-        description: '本地优先的个人物品与订阅价值管理工具',
+        name: '几文',
+        short_name: '几文',
+        description: '本地优先的个人物品、订阅与日常记账管理工具',
         lang: 'zh-CN',
         id: deploymentBase,
-        theme_color: '#0f3f39',
-        background_color: '#eff3ef',
+        theme_color: '#002FA7',
+        background_color: '#f4f6fc',
         display: 'standalone',
         orientation: 'portrait',
         start_url: deploymentBase,
         scope: deploymentBase,
         icons: [
           {
-            src: `${deploymentBase}zhiwu-icon.png`,
+            src: `${deploymentBase}jiwen-icon.png`,
             sizes: '1024x1024',
             type: 'image/png',
             purpose: 'any maskable',

@@ -59,6 +59,9 @@ export function normalizeAsset(asset: Partial<Asset>): Asset {
   const supportsAutoRenew = billingMode === 'monthly'
     || billingMode === 'yearly'
     || billingMode === 'subscription'
+  const soldDate = /^\d{4}-\d{2}-\d{2}$/.test(String(asset.soldDate || ''))
+    ? String(asset.soldDate)
+    : ''
 
   return {
     id: String(asset.id || createAssetId()),
@@ -71,6 +74,12 @@ export function normalizeAsset(asset: Partial<Asset>): Asset {
       ? Math.max(0, Number(asset.purchasePriceCny))
       : 0,
     purchaseDate: String(asset.purchaseDate || ''),
+    purchasePlatform: String(asset.purchasePlatform || '').trim(),
+    soldDate,
+    soldPriceCny: Number.isFinite(Number(asset.soldPriceCny))
+      ? Math.max(0, Number(asset.soldPriceCny))
+      : 0,
+    event: String(asset.event || '').trim(),
     photoDataUrl: String(asset.photoDataUrl || ''),
     note: String(asset.note || ''),
     serviceCategory: normalizeServiceCategory(asset.serviceCategory),

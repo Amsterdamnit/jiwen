@@ -124,7 +124,7 @@ describe('scene-based category compatibility', () => {
     for (let index = 0; index < moves.length; index += 1) {
       expect(loaded.find((asset) => asset.id === originals[index].id)).toMatchObject({ ...originals[index], category: moves[index][2] })
     }
-    const db = await openDB('zhiwu-db', 1)
+    const db = await openDB('jiwen-db', 2)
     for (const original of originals) expect(await db.get('assets', original.id)).toEqual(original)
     db.close()
   })

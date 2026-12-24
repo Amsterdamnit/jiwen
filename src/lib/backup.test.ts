@@ -67,11 +67,33 @@ describe('backup helpers', () => {
     expect(roundtrip).toEqual(imported)
   })
 
+  it('round-trips purchase platform, sale details and event category', () => {
+    const detailed: Asset = {
+      ...asset,
+      purchasePlatform: '京东',
+      soldDate: '2026-06-01',
+      soldPriceCny: 4500,
+      event: '游戏消费',
+    }
+    const parsed = parseBackup(JSON.parse(JSON.stringify(createBackup([detailed], settings))))
+
+    expect(parsed.assets[0]).toMatchObject({
+      purchasePlatform: '京东',
+      soldDate: '2026-06-01',
+      soldPriceCny: 4500,
+      event: '游戏消费',
+    })
+    expect(buildCsv([detailed])).toContain('"京东","2026-06-01","4500","游戏消费"')
+  })
+
   it.each([
     { assets: [null] },
     { assets: [{ ...asset, name: '' }] },
     { assets: [{ ...asset, purchasePriceCny: -1 }] },
     { assets: [{ ...asset, purchaseDate: '2026-02-30' }] },
+    { assets: [{ ...asset, soldPriceCny: -1 }] },
+    { assets: [{ ...asset, soldDate: '2026-13-01' }] },
+    { assets: [{ ...asset, event: 123 }] },
     { assets: [asset, asset] },
     { assets: [asset], settings: { customSubcategories: [null] } },
   ])('rejects malformed backups before replacing data: %#', (payload) => {

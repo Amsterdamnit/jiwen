@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeAsset, formatCny, summarizePortfolio } from './calculations'
+import { computeAsset, formatCny, groupAssetsByEvent, summarizePortfolio } from './calculations'
 import type { Asset, Settings } from '../types'
 
 const settings: Settings = { dailyCostMode: 'inclusive', theme: 'system', hasSeededDemoData: true, customSubcategories: [] }
@@ -30,5 +30,29 @@ describe('daily cost calculations', () => {
 
   it('formats CNY values with two decimals', () => {
     expect(formatCny(12)).toBe('¥12.00')
+  })
+
+  it('freezes daily cost on the sale date', () => {
+    const sold = { ...asset, soldDate: '2026-01-05', soldPriceCny: 400 }
+
+    expect(computeAsset(sold, settings, '2026-01-10')).toMatchObject({ daysHeld: 5, dailyCost: 200 })
+    expect(computeAsset(sold, settings, '2026-03-01')).toMatchObject({ daysHeld: 5, dailyCost: 200 })
+    expect(computeAsset(sold, settings, '2026-01-10').soldPriceCny).toBe(400)
+  })
+
+  it('groups event-tagged items with separate totals and excludes them from other groups', () => {
+    const normal = { ...asset, id: 'normal' }
+    const gameA = { ...asset, id: 'game-a', event: '游戏消费', purchasePriceCny: 500 }
+    const gameB = { ...asset, id: 'game-b', event: '游戏消费', purchasePriceCny: 300 }
+    const trip = { ...asset, id: 'trip', event: '202507-202509', purchasePriceCny: 900 }
+
+    const groups = groupAssetsByEvent([normal, gameA, gameB, trip], settings, '2026-01-10')
+
+    expect(groups.map((group) => group.name)).toEqual(['202507-202509', '游戏消费'])
+    const game = groups.find((group) => group.name === '游戏消费')!
+    expect(game.assets.map((item) => item.id)).toEqual(['game-a', 'game-b'])
+    expect(game.summary.totalPurchase).toBe(800)
+    expect(game.summary.totalDailyCost).toBe(80)
+    expect(game.summary.assetCount).toBe(2)
   })
 })

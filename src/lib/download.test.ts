@@ -9,10 +9,10 @@ vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: native.platform } 
 vi.mock('./ios-native', () => ({ IosNative: { saveTextFile: native.saveTextFile } }))
 
 type ExportWindow = Window & {
-  ZhiwuFileExport?: { saveTextFile: (filename: string, text: string, type: string) => void }
+  JiwenFileExport?: { saveTextFile: (filename: string, text: string, type: string) => void }
 }
 
-const createObjectURL = vi.fn<(object: Blob | MediaSource) => string>(() => 'blob:zhiwu-test')
+const createObjectURL = vi.fn<(object: Blob | MediaSource) => string>(() => 'blob:jiwen-test')
 const revokeObjectURL = vi.fn()
 
 describe('platform file export', () => {
@@ -21,21 +21,21 @@ describe('platform file export', () => {
     native.platform.mockReturnValue('ios')
     native.saveTextFile.mockResolvedValue({ status: 'saved' })
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
-    delete (window as ExportWindow).ZhiwuFileExport
+    delete (window as ExportWindow).JiwenFileExport
   })
 
   afterEach(() => {
-    delete (window as ExportWindow).ZhiwuFileExport
+    delete (window as ExportWindow).JiwenFileExport
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
   it.each([
-    ['知物备份.json', '{"名称":"通勤耳机 🎧","备注":"第一行\\n第二行"}', 'application/json;charset=utf-8'],
-    ['知物清单.csv', '\uFEFF"名称","备注"\n"平底锅","家居，厨房"', 'text/csv;charset=utf-8'],
+    ['几文备份.json', '{"名称":"通勤耳机 🎧","备注":"第一行\\n第二行"}', 'application/json;charset=utf-8'],
+    ['几文清单.csv', '\uFEFF"名称","备注"\n"平底锅","家居，厨房"', 'text/csv;charset=utf-8'],
   ])('exports %s through the iOS picker without altering Unicode content', async (filename, text, mimeType) => {
     const androidExport = vi.fn()
-    ;(window as ExportWindow).ZhiwuFileExport = { saveTextFile: androidExport }
+    ;(window as ExportWindow).JiwenFileExport = { saveTextFile: androidExport }
 
     await expect(downloadTextFile(filename, text, mimeType)).resolves.toBe('saved')
 
@@ -62,7 +62,7 @@ describe('platform file export', () => {
   it('keeps the existing Android file picker bridge', async () => {
     native.platform.mockReturnValue('android')
     const saveTextFile = vi.fn()
-    ;(window as ExportWindow).ZhiwuFileExport = { saveTextFile }
+    ;(window as ExportWindow).JiwenFileExport = { saveTextFile }
 
     await expect(downloadTextFile('清单.csv', '中文数据', 'text/csv;charset=utf-8')).resolves.toBe('started')
     expect(saveTextFile).toHaveBeenCalledExactlyOnceWith('清单.csv', '中文数据', 'text/csv;charset=utf-8')
@@ -80,7 +80,7 @@ describe('platform file export', () => {
 
     await expect(downloadTextFile('清单.csv', text, 'text/csv;charset=utf-8')).resolves.toBe('started')
 
-    expect(clicks).toEqual([{ filename: '清单.csv', href: 'blob:zhiwu-test', connected: true }])
+    expect(clicks).toEqual([{ filename: '清单.csv', href: 'blob:jiwen-test', connected: true }])
     expect(native.saveTextFile).not.toHaveBeenCalled()
     expect(createObjectURL).toHaveBeenCalledOnce()
     const blob = createObjectURL.mock.calls[0][0] as Blob
@@ -92,7 +92,7 @@ describe('platform file export', () => {
     })
     reader.readAsText(blob)
     await expect(read).resolves.toBe(text)
-    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:zhiwu-test')
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:jiwen-test')
     expect(document.querySelector('a[download="清单.csv"]')).toBeNull()
   })
 })

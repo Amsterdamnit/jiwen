@@ -1,15 +1,24 @@
 import { openDB, type DBSchema } from 'idb'
-import { canonicalizeItemCategoryPair, type Asset, type Category, type CustomSubcategory, type Settings } from '../types'
+import {
+  canonicalizeItemCategoryPair,
+  type Asset,
+  type Category,
+  type CustomSubcategory,
+  type LedgerEntry,
+  type Settings,
+} from '../types'
 import { normalizeAsset } from './asset-normalization'
 import { normalizeCustomSubcategories } from './custom-subcategories'
+import { normalizeLedgerEntries, normalizeLedgerEntry } from './ledger'
 import { defaultSettings } from './settings-defaults'
 
-const dbName = 'zhiwu-db'
+const dbName = 'jiwen-db'
+const dbVersion = 2
 const settingsKey = 'main'
 
 export { defaultSettings }
 
-interface ZhiwuDB extends DBSchema {
+interface JiwenDB extends DBSchema {
   assets: {
     key: string
     value: Asset
@@ -21,13 +30,29 @@ interface ZhiwuDB extends DBSchema {
     key: string
     value: Settings
   }
+  ledger: {
+    key: string
+    value: LedgerEntry
+    indexes: {
+      'by-date': string
+    }
+  }
 }
 
-const dbPromise = openDB<ZhiwuDB>(dbName, 1, {
+// reachable. Version 2 adds the `ledger` store without touching existing stores.
+const dbPromise = openDB<JiwenDB>(dbName, dbVersion, {
   upgrade(db) {
-    const assetStore = db.createObjectStore('assets', { keyPath: 'id' })
-    assetStore.createIndex('by-updated-at', 'updatedAt')
-    db.createObjectStore('settings')
+    if (!db.objectStoreNames.contains('assets')) {
+      const assetStore = db.createObjectStore('assets', { keyPath: 'id' })
+      assetStore.createIndex('by-updated-at', 'updatedAt')
+    }
+    if (!db.objectStoreNames.contains('settings')) {
+      db.createObjectStore('settings')
+    }
+    if (!db.objectStoreNames.contains('ledger')) {
+      const ledgerStore = db.createObjectStore('ledger', { keyPath: 'id' })
+      ledgerStore.createIndex('by-date', 'date')
+    }
   },
 })
 
@@ -82,6 +107,21 @@ export async function saveSettings(settings: Settings) {
   await db.put('settings', settings, settingsKey)
 }
 
+export async function loadLedgerEntries() {
+  const db = await dbPromise
+  return normalizeLedgerEntries(await db.getAll('ledger'))
+}
+
+export async function saveLedgerEntry(entry: LedgerEntry) {
+  const db = await dbPromise
+  await db.put('ledger', normalizeLedgerEntry(entry))
+}
+
+export async function deleteLedgerEntry(id: string) {
+  const db = await dbPromise
+  await db.delete('ledger', id)
+}
+
 export async function updateCustomSubcategory(
   previous: { category: Category; name: string },
   next: CustomSubcategory,
@@ -113,12 +153,16 @@ export async function updateCustomSubcategory(
   }
 }
 
-export async function replaceAllData(assets: Asset[], settings: Settings) {
+export async function replaceAllData(assets: Asset[], settings: Settings, ledger: LedgerEntry[] = []) {
   const db = await dbPromise
-  const tx = db.transaction(['assets', 'settings'], 'readwrite')
+  const tx = db.transaction(['assets', 'settings', 'ledger'], 'readwrite')
   await tx.objectStore('assets').clear()
   await Promise.all(assets.map((asset) => tx.objectStore('assets').put(asset)))
   await tx.objectStore('settings').put(settings, settingsKey)
+  await tx.objectStore('ledger').clear()
+  await Promise.all(
+    normalizeLedgerEntries(ledger).map((entry) => tx.objectStore('ledger').put(entry)),
+  )
   await tx.done
 }
 

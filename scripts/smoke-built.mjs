@@ -10,13 +10,13 @@ const entryMatch = html.match(/<script[^>]+src="([^"]+\.js)"/)
 
 if (!entryMatch) throw new Error('Built JavaScript entry was not found in dist/index.html')
 
-const entryUrl = new URL(entryMatch[1], 'https://zhiwu.app/')
+const entryUrl = new URL(entryMatch[1], 'https://jiwen.app/')
 const assetsSegment = entryUrl.pathname.lastIndexOf('/assets/')
 if (assetsSegment < 0) throw new Error(`Built JavaScript entry has an unexpected path: ${entryMatch[1]}`)
 const entryRelativePath = entryUrl.pathname.slice(assetsSegment + 1)
 
 const dom = new JSDOM('<!doctype html><html><head><meta name="theme-color"></head><body><div id="root"></div></body></html>', {
-  url: 'https://zhiwu.app/',
+  url: 'https://jiwen.app/',
   pretendToBeVisual: true,
 })
 

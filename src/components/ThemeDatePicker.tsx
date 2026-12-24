@@ -139,10 +139,10 @@ export function ThemeDatePicker({
     const handleNativeBack = () => setPortalHost(null)
 
     window.addEventListener('keydown', handleKeyDown)
-    window.addEventListener('zhiwu:close-date-picker', handleNativeBack)
+    window.addEventListener('jiwen:close-date-picker', handleNativeBack)
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
-      window.removeEventListener('zhiwu:close-date-picker', handleNativeBack)
+      window.removeEventListener('jiwen:close-date-picker', handleNativeBack)
     }
   }, [isOpen])
 

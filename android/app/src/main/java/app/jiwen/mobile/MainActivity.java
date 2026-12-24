@@ -1,4 +1,4 @@
-package app.zhiwu.mobile;
+package app.jiwen.mobile;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -27,8 +27,8 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-    private static final int LIGHT_BACKGROUND = Color.rgb(245, 247, 243);
-    private static final int DARK_BACKGROUND = Color.rgb(20, 28, 25);
+    private static final int LIGHT_BACKGROUND = Color.rgb(244, 246, 252);
+    private static final int DARK_BACKGROUND = Color.rgb(13, 20, 38);
 
     private FrameLayout nativeSplashView;
     private boolean nativeSplashHidden = false;
@@ -76,9 +76,9 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().setHorizontalScrollBarEnabled(false);
         getBridge().getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
         getBridge().getWebView().setBackgroundColor(Color.TRANSPARENT);
-        getBridge().getWebView().addJavascriptInterface(new SystemBarsBridge(), "ZhiwuSystemBars");
-        getBridge().getWebView().addJavascriptInterface(new NativeSplashBridge(), "ZhiwuNativeSplash");
-        getBridge().getWebView().addJavascriptInterface(new FileExportBridge(), "ZhiwuFileExport");
+        getBridge().getWebView().addJavascriptInterface(new SystemBarsBridge(), "JiwenSystemBars");
+        getBridge().getWebView().addJavascriptInterface(new NativeSplashBridge(), "JiwenNativeSplash");
+        getBridge().getWebView().addJavascriptInterface(new FileExportBridge(), "JiwenFileExport");
     }
 
     private void updateSystemBarIconStyle(boolean darkMode) {
@@ -198,7 +198,7 @@ public class MainActivity extends BridgeActivity {
                     Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
                     intent.setType(normalizeMimeType(mimeType));
-                    intent.putExtra(Intent.EXTRA_TITLE, filename == null ? "zhiwu-export.txt" : filename);
+                    intent.putExtra(Intent.EXTRA_TITLE, filename == null ? "jiwen-export.txt" : filename);
                     startActivityForResult(intent, CREATE_EXPORT_REQUEST);
                 } catch (Exception error) {
                     pendingExportText = null;
@@ -240,7 +240,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         String detail = "{\"success\":" + success + ",\"message\":" + JSONObject.quote(message) + "}";
-        String script = "window.dispatchEvent(new CustomEvent('zhiwu:export-result',{detail:" + detail + "}));";
+        String script = "window.dispatchEvent(new CustomEvent('jiwen:export-result',{detail:" + detail + "}));";
         getBridge().getWebView().evaluateJavascript(script, null);
     }
 

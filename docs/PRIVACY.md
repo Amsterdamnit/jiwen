@@ -2,7 +2,7 @@
 
 ## 中文
 
-知物采用本地优先设计：
+几文采用本地优先设计：
 
 - 不要求注册账号。
 - 不提供远程业务后端，也不默认上传物品、订阅、费用、日期、照片或备注。
@@ -16,7 +16,7 @@
 
 ## English
 
-Zhiwu is local first:
+JiWen is local first:
 
 - It does not require an account.
 - It has no remote application backend and does not upload belongings, subscriptions, costs, dates, photos, or notes by default.
@@ -26,4 +26,4 @@ Zhiwu is local first:
 
 Clearing browser data, uninstalling the app, or losing the device may remove local records. Export JSON backups regularly and store them securely. A backup may contain a complete personal spending history and should not be shared publicly.
 
-The hosted app needs a network connection to load its static files. Hosting providers may retain ordinary access logs under their own policies, but Zhiwu does not send personal records to an application server.
+The hosted app needs a network connection to load its static files. Hosting providers may retain ordinary access logs under their own policies, but JiWen does not send personal records to an application server.

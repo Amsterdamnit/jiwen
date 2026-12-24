@@ -1,8 +1,8 @@
 import { Capacitor } from '@capacitor/core'
 import { IosNative } from './ios-native'
 
-type ZhiwuExportWindow = Window & {
-  ZhiwuFileExport?: {
+type JiwenExportWindow = Window & {
+  JiwenFileExport?: {
     saveTextFile: (filename: string, text: string, type: string) => void
   }
 }
@@ -13,7 +13,7 @@ export async function downloadTextFile(filename: string, text: string, type: str
     return result.status
   }
 
-  const nativeExport = (window as ZhiwuExportWindow).ZhiwuFileExport
+  const nativeExport = (window as JiwenExportWindow).JiwenFileExport
 
   if (nativeExport) {
     nativeExport.saveTextFile(filename, text, type)

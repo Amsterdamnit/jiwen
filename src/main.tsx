@@ -16,7 +16,7 @@ class StartupBoundary extends Component<StartupBoundaryProps, StartupBoundarySta
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Zhiwu startup failed', error, info.componentStack)
+    console.error('JiWen startup failed', error, info.componentStack)
   }
 
   render() {
@@ -24,7 +24,7 @@ class StartupBoundary extends Component<StartupBoundaryProps, StartupBoundarySta
 
     return (
       <main className="startup-error" role="alert">
-        <p className="startup-error__eyebrow">知物未能启动</p>
+        <p className="startup-error__eyebrow">几文未能启动</p>
         <h1>页面加载出现问题</h1>
         <p>请完全关闭 App 后重新打开。若仍然出现，请将下方信息发给开发者。</p>
         <code>{this.state.error.message || 'Unknown startup error'}</code>

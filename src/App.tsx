@@ -19,6 +19,7 @@ import {
   mdiArchive,
   mdiCog,
   mdiHomeVariant,
+  mdiWalletOutline,
 } from '@mdi/js'
 import {
   Archive,
@@ -39,6 +40,7 @@ import {
 } from 'lucide-react'
 import './App.css'
 import { AboutSettings } from './components/AboutSettings'
+import { LedgerView } from './components/LedgerView'
 import { ThemeDatePicker } from './components/ThemeDatePicker'
 import { CustomKindGlyph, ItemCategoryGlyph, ServiceCategoryGlyph } from './icons/category-icons'
 import { InsightBulbIcon } from './icons/insight-bulb-icon'
@@ -50,8 +52,10 @@ import {
   formatAssetDailyCost,
   formatCny,
   formatDailyCny,
+  groupAssetsByEvent,
   summarizePortfolio,
   type ComputedAsset,
+  type EventAssetGroup,
 } from './lib/calculations'
 import { isFutureLocalDate, toLocalDateKey } from './lib/date'
 import { createDemoAssets } from './lib/demo-data'
@@ -61,11 +65,14 @@ import {
   defaultSettings,
   clearDemoAssets,
   deleteAsset,
+  deleteLedgerEntry,
   initializeFreshData,
   loadAssets,
+  loadLedgerEntries,
   loadSettings,
   replaceAllData,
   saveAsset,
+  saveLedgerEntry,
   saveSettings,
   updateCustomSubcategory,
 } from './lib/storage'
@@ -82,7 +89,6 @@ import {
   type ComputedService,
 } from './lib/service-utils'
 import {
-  activeItemCategories,
   defaultCategory,
   defaultSubcategory,
   getCategoryGroups,
@@ -99,13 +105,14 @@ import {
   type Category,
   type CategoryItem,
   type CustomSubcategory,
+  type LedgerEntry,
   type RecordKind,
   type ServiceCategory,
   type Settings,
   type Subcategory,
 } from './types'
 
-type TabKey = 'home' | 'assets' | 'settings'
+type TabKey = 'home' | 'assets' | 'ledger' | 'settings'
 type ServiceSortKey = 'daily-desc' | 'daily-asc' | 'event-asc' | 'amount-desc' | 'name-asc'
 
 type AppDialogState = {
@@ -138,7 +145,9 @@ const serviceSortOptions: SortOption<ServiceSortKey>[] = [
   { value: 'name-asc', label: '名称排序' },
 ]
 
-const mvpCategories: readonly Category[] = activeItemCategories
+// The list header keeps only the three most-used quick filters. Items in other
+// categories remain visible under 全部.
+const listFilterCategories = ['全部', '数码', '运动'] as const
 
 const emptyForm: AssetFormValues = {
   kind: 'item',
@@ -148,6 +157,10 @@ const emptyForm: AssetFormValues = {
   valueTrackingEnabled: true,
   purchasePriceCny: '',
   purchaseDate: '',
+  purchasePlatform: '',
+  soldDate: '',
+  soldPriceCny: '',
+  event: '',
   photoDataUrl: '',
   note: '',
   serviceCategory: '其他',
@@ -225,11 +238,11 @@ function filterAndSortServices(
 
 const aiUsageTags: AiUsageTag[] = ['对话', '编程', '图像视频', '搜索研究', 'API']
 
-type ZhiwuWindow = Window & {
-  ZhiwuSystemBars?: {
+type JiwenWindow = Window & {
+  JiwenSystemBars?: {
     setDarkMode: (darkMode: boolean) => void
   }
-  ZhiwuNativeSplash?: {
+  JiwenNativeSplash?: {
     hide: () => void
   }
 }
@@ -238,6 +251,7 @@ function App() {
   const [todayKey, setTodayKey] = useState(() => toLocalDateKey())
   const [assets, setAssets] = useState<Asset[]>([])
   const [settings, setSettings] = useState<Settings>(defaultSettings)
+  const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([])
   const [activeTab, setActiveTab] = useState<TabKey>('home')
   const [homeMode, setHomeMode] = useState<RecordKind>('item')
   const [recordsMode, setRecordsMode] = useState<RecordKind>('item')
@@ -291,13 +305,18 @@ function App() {
   useEffect(() => {
     async function hydrate() {
       const minimumSplash = new Promise((resolve) => window.setTimeout(resolve, 850))
-      const [storedAssets, storedSettings] = await Promise.all([loadAssets(), loadSettings()])
+      const [storedAssets, storedSettings, storedLedger] = await Promise.all([
+        loadAssets(),
+        loadSettings(),
+        loadLedgerEntries(),
+      ])
       if (!storedSettings.hasSeededDemoData && storedAssets.length === 0) {
         setShowWelcome(true)
       }
 
       setAssets(storedAssets)
       setSettings(storedSettings)
+      setLedgerEntries(storedLedger)
       await minimumSplash
       setIsLoading(false)
     }
@@ -317,7 +336,7 @@ function App() {
     if (isLoading) return
 
     window.requestAnimationFrame(() => {
-      ;(window as ZhiwuWindow).ZhiwuNativeSplash?.hide()
+      ;(window as JiwenWindow).JiwenNativeSplash?.hide()
     })
   }, [isLoading])
 
@@ -339,14 +358,14 @@ function App() {
 
   useEffect(() => {
     const isDark = resolvedTheme === 'dark'
-    const backgroundColor = isDark ? '#111914' : '#F6F5F1'
+    const backgroundColor = isDark ? '#0d1426' : '#f4f6fc'
     const isIos = Capacitor.getPlatform() === 'ios'
     const followSystem = isIos && settings.theme === 'system'
     const statusBarStyle = isDark ? Style.Dark : Style.Light
 
     document.documentElement.style.setProperty('--resolved-app-bg', backgroundColor)
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', backgroundColor)
-    ;(window as ZhiwuWindow).ZhiwuSystemBars?.setDarkMode(isDark)
+    ;(window as JiwenWindow).JiwenSystemBars?.setDarkMode(isDark)
     StatusBar.setOverlaysWebView({ overlay: true }).catch(() => undefined)
     StatusBar.setBackgroundColor({ color: backgroundColor }).catch(() => undefined)
     StatusBar.setStyle({ style: followSystem ? Style.Default : statusBarStyle }).catch(() => undefined)
@@ -357,10 +376,29 @@ function App() {
     }
   }, [resolvedTheme, settings.theme])
 
-  const computedAssets = useMemo(
+  const allComputedItems = useMemo(
     () => assets.filter((asset) => asset.kind !== 'service').map((asset) => computeAsset(asset, settings, todayKey)),
     [assets, settings, todayKey],
   )
+  const regularItemAssets = useMemo(
+    () => assets.filter((asset) => asset.kind !== 'service' && !asset.event?.trim()),
+    [assets],
+  )
+  const computedAssets = useMemo(
+    () => allComputedItems.filter((asset) => !asset.event?.trim()),
+    [allComputedItems],
+  )
+  const eventGroups = useMemo(
+    () => groupAssetsByEvent(assets, settings, todayKey),
+    [assets, settings, todayKey],
+  )
+  const eventNames = useMemo(() => {
+    const names = new Set<string>()
+    for (const asset of assets) {
+      if (asset.kind !== 'service' && asset.event?.trim()) names.add(asset.event.trim())
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+  }, [assets])
   const computedServices = useMemo(
     () => assets.filter((asset) => asset.kind === 'service').map((asset) => computeService(asset, todayKey)),
     [assets, todayKey],
@@ -370,26 +408,26 @@ function App() {
     [settings.customSubcategories],
   )
   const summary = useMemo(
-    () => summarizePortfolio(assets.filter((asset) => asset.kind !== 'service'), settings, todayKey),
-    [assets, settings, todayKey],
+    () => summarizePortfolio(regularItemAssets, settings, todayKey),
+    [regularItemAssets, settings, todayKey],
   )
   const serviceSummary = useMemo(
     () => summarizeServices(assets, todayKey),
     [assets, todayKey],
   )
   const visibleAssets = useMemo(() => {
-    const filtered = filterAssets(assets.filter((asset) => asset.kind !== 'service'), search, category)
+    const filtered = filterAssets(regularItemAssets, search, category)
     const computed = filtered.map((asset) => computeAsset(asset, settings, todayKey))
 
     return sortComputedAssets(computed, sortKey)
-  }, [assets, category, search, settings, sortKey, todayKey])
+  }, [regularItemAssets, category, search, settings, sortKey, todayKey])
   const visibleServices = useMemo(
     () => filterAndSortServices(computedServices, search, serviceCategoryFilter, serviceSortKey),
     [computedServices, search, serviceCategoryFilter, serviceSortKey],
   )
   const selectedAsset = useMemo(
-    () => computedAssets.find((asset) => asset.id === selectedId) ?? null,
-    [computedAssets, selectedId],
+    () => allComputedItems.find((asset) => asset.id === selectedId) ?? null,
+    [allComputedItems, selectedId],
   )
   const selectedService = useMemo(
     () => computedServices.find((service) => service.id === selectedId) ?? null,
@@ -411,9 +449,9 @@ function App() {
       showAppToast(detail?.message || '导出完成')
     }
 
-    window.addEventListener('zhiwu:export-result', handleExportResult)
+    window.addEventListener('jiwen:export-result', handleExportResult)
     return () => {
-      window.removeEventListener('zhiwu:export-result', handleExportResult)
+      window.removeEventListener('jiwen:export-result', handleExportResult)
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
     }
   }, [showAppToast])
@@ -517,6 +555,10 @@ function App() {
       valueTrackingEnabled: asset.valueTrackingEnabled,
       purchasePriceCny: String(asset.purchasePriceCny),
       purchaseDate: asset.purchaseDate,
+      purchasePlatform: asset.purchasePlatform ?? '',
+      soldDate: asset.soldDate ?? '',
+      soldPriceCny: asset.soldPriceCny ? String(asset.soldPriceCny) : '',
+      event: asset.event ?? '',
       photoDataUrl: asset.photoDataUrl,
       note: asset.note,
       serviceCategory: asset.serviceCategory ?? '其他',
@@ -669,6 +711,31 @@ function App() {
       }
     }
 
+    const soldDate = formValues.soldDate
+    const soldPriceText = formValues.soldPriceCny.trim()
+    const soldPriceCny = soldPriceText ? Number(soldPriceText) : 0
+
+    if (soldPriceText && !Number.isFinite(soldPriceCny)) {
+      setFormError('卖出价格必须是数字')
+      return
+    }
+    if (soldPriceCny < 0) {
+      setFormError('卖出价格不能小于 0')
+      return
+    }
+    if (soldPriceText && !soldDate) {
+      setFormError('填写卖出价格时请同时填写卖出时间')
+      return
+    }
+    if (soldDate && isFutureLocalDate(soldDate, todayKey)) {
+      setFormError('卖出时间不能晚于今天')
+      return
+    }
+    if (soldDate && purchaseDate && soldDate < purchaseDate) {
+      setFormError('卖出时间不能早于开始日期')
+      return
+    }
+
     const now = new Date().toISOString()
     const existing = assets.find((asset) => asset.id === editingId)
     const preservedPurchasePrice = Number.isFinite(purchasePriceCny) && purchasePriceCny >= 0
@@ -683,6 +750,10 @@ function App() {
       valueTrackingEnabled: formValues.valueTrackingEnabled,
       purchasePriceCny: preservedPurchasePrice,
       purchaseDate,
+      purchasePlatform: formValues.purchasePlatform.trim(),
+      soldDate,
+      soldPriceCny: soldDate ? soldPriceCny : 0,
+      event: formValues.event.trim(),
       photoDataUrl: existing?.photoDataUrl ?? '',
       note: formValues.note.trim(),
       createdAt: existing?.createdAt ?? now,
@@ -726,6 +797,16 @@ function App() {
     setSelectedId(null)
   }
 
+  async function handleSaveLedgerEntry(entry: LedgerEntry) {
+    await saveLedgerEntry(entry)
+    setLedgerEntries((current) => [entry, ...current.filter((item) => item.id !== entry.id)])
+  }
+
+  async function handleDeleteLedgerEntry(id: string) {
+    await deleteLedgerEntry(id)
+    setLedgerEntries((current) => current.filter((item) => item.id !== id))
+  }
+
   async function exportFile(filename: string, text: string, type: string, label: string) {
     try {
       const result = await downloadTextFile(filename, text, type)
@@ -736,9 +817,9 @@ function App() {
   }
 
   function handleJsonExport() {
-    const backup = createBackup(assets, settings)
+    const backup = createBackup(assets, settings, ledgerEntries)
     void exportFile(
-      `知物备份-${toLocalDateKey()}.json`,
+      `几文备份-${toLocalDateKey()}.json`,
       JSON.stringify(backup, null, 2),
       'application/json;charset=utf-8',
       'JSON 备份',
@@ -746,7 +827,7 @@ function App() {
   }
 
   function handleCsvExport() {
-    void exportFile(`知物清单-${toLocalDateKey()}.csv`, buildCsv(assets), 'text/csv;charset=utf-8', 'CSV 清单')
+    void exportFile(`几文清单-${toLocalDateKey()}.csv`, buildCsv(assets), 'text/csv;charset=utf-8', 'CSV 清单')
   }
 
   function chooseBackupFile() {
@@ -770,24 +851,26 @@ function App() {
       try {
         raw = JSON.parse(text.replace(/^\uFEFF/, ''))
       } catch {
-        throw new Error('无法读取 JSON 备份文件，请确认选择的是完整的知物备份。')
+        throw new Error('无法读取 JSON 备份文件，请确认选择的是完整的几文备份。')
       }
       const parsed = parseBackup(raw)
       const itemCount = parsed.assets.filter((asset) => asset.kind !== 'service').length
       const serviceCount = parsed.assets.length - itemCount
+      const ledgerCount = parsed.ledger.length
 
       const confirmed = await requestAppDialog({
         title: '替换当前数据？',
-        message: `备份包含 ${itemCount} 条物品、${serviceCount} 条服务。导入将覆盖当前 ${assets.length} 条记录和设置，建议先导出当前数据的 JSON 备份。`,
+        message: `备份包含 ${itemCount} 条物品、${serviceCount} 条服务、${ledgerCount} 笔记账。导入将覆盖当前 ${assets.length} 条记录、${ledgerEntries.length} 笔记账和设置，建议先导出当前数据的 JSON 备份。`,
         confirmLabel: '继续导入',
         cancelLabel: '取消',
         danger: true,
       })
       if (!confirmed) return
 
-      await replaceAllData(parsed.assets, parsed.settings)
+      await replaceAllData(parsed.assets, parsed.settings, parsed.ledger)
       setAssets(parsed.assets)
       setSettings(parsed.settings)
+      setLedgerEntries(parsed.ledger)
       setSelectedId(null)
 
       showAppToast('备份导入成功')
@@ -854,7 +937,7 @@ function App() {
         return
       }
       if (document.querySelector('.date-picker-dialog')) {
-        window.dispatchEvent(new Event('zhiwu:close-date-picker'))
+        window.dispatchEvent(new Event('jiwen:close-date-picker'))
         return
       }
       if (formOpen) {
@@ -863,6 +946,10 @@ function App() {
       }
       if (selectedAsset || selectedService) {
         closeDetail()
+        return
+      }
+      if (activeTab === 'ledger' && document.querySelector('.ledger-sheet')) {
+        window.dispatchEvent(new Event('jiwen:close-ledger-layer'))
         return
       }
       if (activeTab !== 'home') {
@@ -898,12 +985,12 @@ function App() {
         {!isLoading && (
           <header className="topbar">
             <div className={activeTab === 'settings' ? 'topbar-brand settings-brand' : 'topbar-brand'}>
-              <h1>{activeTab === 'settings' ? '设置' : '知物'}</h1>
+              <h1>{activeTab === 'settings' ? '设置' : activeTab === 'ledger' ? '记账' : '几文'}</h1>
               {activeTab !== 'settings' && (
-                <p>{topbarMode === 'service' ? '服务的费用与期限' : '物品的时间与价值'}</p>
+                <p>{activeTab === 'ledger' ? '日常收支与月度汇总' : topbarMode === 'service' ? '服务的费用与期限' : '物品的时间与价值'}</p>
               )}
             </div>
-            {activeTab !== 'settings' && (
+            {activeTab !== 'settings' && activeTab !== 'ledger' && (
               <button
                 className="icon-button add-button"
                 type="button"
@@ -935,7 +1022,7 @@ function App() {
         >
           {isLoading ? (
             <div className="loading-state">
-              <strong>知物</strong>
+              <strong>几文</strong>
               <span>物品的时间与价值</span>
             </div>
           ) : (
@@ -967,6 +1054,7 @@ function App() {
                   services={visibleServices}
                   assetCount={computedAssets.length}
                   serviceCount={computedServices.length}
+                  eventGroups={eventGroups}
                   customSubcategories={settings.customSubcategories}
                   search={search}
                   category={category}
@@ -980,6 +1068,14 @@ function App() {
                   onServiceSort={setServiceSortKey}
                   onOpenAsset={setSelectedId}
                   onCreate={openCreateForm}
+                />
+              )}
+              {activeTab === 'ledger' && (
+                <LedgerView
+                  entries={ledgerEntries}
+                  todayKey={todayKey}
+                  onSave={handleSaveLedgerEntry}
+                  onDelete={handleDeleteLedgerEntry}
                 />
               )}
               {activeTab === 'settings' && (
@@ -1001,6 +1097,7 @@ function App() {
           <nav className="bottom-nav" aria-label="主导航">
             <NavButton active={activeTab === 'home'} label="总览" icon={<MdiIcon path={mdiHomeVariant} className="nav-glyph" />} onClick={() => setActiveTab('home')} />
             <NavButton active={activeTab === 'assets'} label="清单" icon={<MdiIcon path={mdiArchive} className="nav-glyph" />} onClick={() => setActiveTab('assets')} />
+            <NavButton active={activeTab === 'ledger'} label="记账" icon={<MdiIcon path={mdiWalletOutline} className="nav-glyph" />} onClick={() => setActiveTab('ledger')} />
             <NavButton active={activeTab === 'settings'} label="设置" icon={<MdiIcon path={mdiCog} className="nav-glyph" />} onClick={() => setActiveTab('settings')} />
           </nav>
         )}
@@ -1021,8 +1118,8 @@ function App() {
         <div className="app-dialog-backdrop">
           <section className="app-dialog welcome-dialog" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
             <div className="app-dialog-copy">
-              <h2 id="welcome-title">欢迎使用知物</h2>
-              <p>记录物品陪伴的时间，管理服务的期限。数据保存在当前设备，请定期备份。</p>
+              <h2 id="welcome-title">欢迎使用几文</h2>
+              <p>记录物品陪伴的时间，管理服务的期限，也可以随手记一笔日常收支。数据保存在当前设备，请定期备份。</p>
             </div>
             <div className="app-dialog-actions">
               <button type="button" disabled={starting} onClick={() => void handleWelcomeChoice(true)}>看看示例</button>
@@ -1040,6 +1137,7 @@ function App() {
           isEditing={editingId !== null}
           categoryGroups={activeCategoryGroups}
           customSubcategories={settings.customSubcategories}
+          eventNames={eventNames}
           onChange={setFormValues}
           onClose={closeForm}
           onSave={handleSaveAsset}
@@ -1397,6 +1495,7 @@ function RecordsView({
   services,
   assetCount,
   serviceCount,
+  eventGroups,
   customSubcategories,
   search,
   category,
@@ -1417,6 +1516,7 @@ function RecordsView({
   services: ComputedService[]
   assetCount: number
   serviceCount: number
+  eventGroups: EventAssetGroup[]
   customSubcategories: CustomSubcategory[]
   search: string
   category: string
@@ -1432,6 +1532,9 @@ function RecordsView({
   onCreate: (kind: RecordKind) => void
 }) {
   const isService = mode === 'service'
+  const categoryOptions: readonly string[] = isService
+    ? ['全部', ...serviceCategories]
+    : listFilterCategories
 
   return (
     <section className="stack records-stack">
@@ -1465,24 +1568,26 @@ function RecordsView({
         />
       </div>
 
-      <div className="chip-row" aria-label="分类筛选">
-        {(isService ? ['全部', ...serviceCategories] : ['全部', ...mvpCategories]).map((item) => (
-          <button
-            key={item}
-            className={item === (isService ? serviceCategory : category) ? 'chip active' : 'chip'}
-            type="button"
-            onClick={() => isService ? onServiceCategory(item) : onCategory(item)}
-          >
-            {isService ? item : getCategoryDisplayName(item)}
-          </button>
-        ))}
-      </div>
+      <div className="filter-sort-row">
+        <div className="chip-row" aria-label="分类筛选">
+          {categoryOptions.map((item) => (
+            <button
+              key={item}
+              className={item === (isService ? serviceCategory : category) ? 'chip active' : 'chip'}
+              type="button"
+              onClick={() => isService ? onServiceCategory(item) : onCategory(item)}
+            >
+              {isService ? item : getCategoryDisplayName(item)}
+            </button>
+          ))}
+        </div>
 
-      {isService ? (
-        <SortControl key="service" value={serviceSortKey} options={serviceSortOptions} onChange={onServiceSort} />
-      ) : (
-        <SortControl key="item" value={sortKey} options={itemSortOptions} onChange={onSort} />
-      )}
+        {isService ? (
+          <SortControl key="service" compact value={serviceSortKey} options={serviceSortOptions} onChange={onServiceSort} />
+        ) : (
+          <SortControl key="item" compact value={sortKey} options={itemSortOptions} onChange={onSort} />
+        )}
+      </div>
 
       {!isService && assets.length ? (
         <div className="asset-list">
@@ -1505,9 +1610,69 @@ function RecordsView({
         </div>
       ) : null}
 
-      {!isService && !assets.length && <EmptyState kind="item" onCreate={() => onCreate('item')} />}
+      {!isService && eventGroups.length > 0 && (
+        <section className="event-groups" aria-label="事件分类">
+          <div className="event-groups-heading">
+            <h2>事件分类</h2>
+            <span>单独计算，不计入总清单</span>
+          </div>
+          {eventGroups.map((group) => (
+            <EventGroupSection
+              key={group.name}
+              group={group}
+              customSubcategories={customSubcategories}
+              onOpenAsset={onOpenAsset}
+            />
+          ))}
+        </section>
+      )}
+
+      {!isService && !assets.length && !eventGroups.length && <EmptyState kind="item" onCreate={() => onCreate('item')} />}
       {isService && !services.length && <EmptyState kind="service" onCreate={() => onCreate('service')} />}
     </section>
+  )
+}
+
+function EventGroupSection({
+  group,
+  customSubcategories,
+  onOpenAsset,
+}: {
+  group: EventAssetGroup
+  customSubcategories: CustomSubcategory[]
+  onOpenAsset: (id: string) => void
+}) {
+  const [isOpen, setIsOpen] = useState(false)
+
+  return (
+    <div className={isOpen ? 'event-group is-open' : 'event-group'}>
+      <button
+        className="event-group-toggle"
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((current) => !current)}
+      >
+        <span className="event-group-copy">
+          <strong className="user-copyable">{group.name}</strong>
+          <small>
+            {group.assets.length} 件 · 购入 {formatCny(group.summary.totalPurchase).replace(/\.00$/, '')} · 日均 {formatDailyCny(group.summary.totalDailyCost)}
+          </small>
+        </span>
+        {isOpen ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
+      </button>
+      {isOpen && (
+        <div className="asset-list event-group-list">
+          {group.assets.map((asset) => (
+            <AssetCard
+              key={asset.id}
+              asset={asset}
+              customSubcategories={customSubcategories}
+              onOpen={onOpenAsset}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -1515,10 +1680,12 @@ function SortControl<T extends string>({
   value,
   options,
   onChange,
+  compact = false,
 }: {
   value: T
   options: SortOption<T>[]
   onChange: (value: T) => void
+  compact?: boolean
 }) {
   const [isOpen, setIsOpen] = useState(false)
   const controlRef = useRef<HTMLDivElement>(null)
@@ -1546,7 +1713,7 @@ function SortControl<T extends string>({
   }, [isOpen])
 
   return (
-    <div className="sort-control" ref={controlRef}>
+    <div className={compact ? 'sort-control compact' : 'sort-control'} ref={controlRef}>
       <button
         ref={triggerRef}
         className="select-row sort-trigger"
@@ -1555,7 +1722,7 @@ function SortControl<T extends string>({
         aria-expanded={isOpen}
         onClick={() => setIsOpen((current) => !current)}
       >
-        <SlidersHorizontal size={18} />
+        <SlidersHorizontal size={compact ? 15 : 18} />
         <span>{activeLabel}</span>
         <ChevronDown className={isOpen ? 'rotated' : ''} size={17} />
       </button>
@@ -1662,6 +1829,7 @@ function AssetForm({
   isClosing,
   categoryGroups,
   customSubcategories,
+  eventNames,
   onChange,
   onClose,
   onSave,
@@ -1674,6 +1842,7 @@ function AssetForm({
   isClosing: boolean
   categoryGroups: ReturnType<typeof getCategoryGroups>
   customSubcategories: CustomSubcategory[]
+  eventNames: string[]
   onChange: (values: AssetFormValues) => void
   onClose: () => void
   onSave: () => void
@@ -1740,6 +1909,35 @@ function AssetForm({
                 />
               </div>
 
+              <div className="form-section event-field">
+                <span>事件分类（可选）</span>
+                <label className="field event-name-field">
+                  <input
+                    aria-label="事件分类"
+                    value={values.event}
+                    onChange={(event) => onChange({ ...values, event: event.target.value })}
+                  />
+                </label>
+                {eventNames.length > 0 && (
+                  <div className="event-chip-row" aria-label="已有事件">
+                    {eventNames.map((name) => {
+                      const active = values.event.trim() === name
+                      return (
+                        <button
+                          key={name}
+                          className={active ? 'event-chip active' : 'event-chip'}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onChange({ ...values, event: active ? '' : name })}
+                        >
+                          {name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
               <section className="value-panel">
                 <button
                   className="value-toggle"
@@ -1780,6 +1978,44 @@ function AssetForm({
                   </div>
                 </div>
               </section>
+
+              <label className="field">
+                <span>购入平台</span>
+                <input
+                  placeholder="例如 京东、淘宝、线下"
+                  value={values.purchasePlatform}
+                  onChange={(event) => onChange({ ...values, purchasePlatform: event.target.value })}
+                />
+              </label>
+
+              <div className="form-section sold-field">
+                <span>卖出信息（可选，卖出后停止计算日均）</span>
+                <div className="field-grid">
+                  <div className="field">
+                    <span>卖出时间</span>
+                    <ThemeDatePicker
+                      label="卖出时间"
+                      min={values.purchaseDate || undefined}
+                      max={todayKey}
+                      value={values.soldDate}
+                      onChange={(soldDate) => onChange({
+                        ...values,
+                        soldDate,
+                        soldPriceCny: soldDate ? values.soldPriceCny : '',
+                      })}
+                    />
+                  </div>
+                  <label className="field">
+                    <span>卖出价格</span>
+                    <input
+                      inputMode="decimal"
+                      placeholder="¥"
+                      value={values.soldPriceCny}
+                      onChange={(event) => onChange({ ...values, soldPriceCny: event.target.value })}
+                    />
+                  </label>
+                </div>
+              </div>
 
               <label className="field">
                 <span>备注</span>
@@ -2110,18 +2346,24 @@ function AssetDetail({
           <div className="detail-hero-copy">
             <span>{getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}</span>
             <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}</strong>
-            <em>{formatHeldText(asset)}</em>
+            <em>{formatHeldText(asset)}{asset.soldDate ? ' · 已卖出' : ''}</em>
           </div>
         </div>
 
         <div className="detail-list">
           <DetailRow label="分类" value={`${getCategoryDisplayName(asset.category)} / ${getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}`} />
+          {asset.event && <DetailRow label="事件分类" value={asset.event} copyable />}
           <DetailRow label="日均计算" value={asset.valueTrackingEnabled ? '开启' : '关闭'} />
           {asset.purchaseDate && <DetailRow label="开始日期" value={asset.purchaseDate} copyable />}
           {asset.valueTrackingEnabled && (
             <>
               <DetailRow label="购入金额" value={formatCny(asset.purchasePriceCny)} copyable />
             </>
+          )}
+          {asset.purchasePlatform && <DetailRow label="购入平台" value={asset.purchasePlatform} copyable />}
+          {asset.soldDate && <DetailRow label="卖出时间" value={asset.soldDate} copyable />}
+          {(asset.soldDate || (asset.soldPriceCny ?? 0) > 0) && (
+            <DetailRow label="卖出价格" value={formatCny(asset.soldPriceCny ?? 0)} copyable />
           )}
         </div>
 
@@ -2243,7 +2485,11 @@ function AssetCard({
       <div className="asset-card-body">
         <div>
           <h3 className="user-copyable">{asset.name}</h3>
-          <p>{getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)} · {asset.valueTrackingEnabled ? formatCny(asset.purchasePriceCny) : '仅收藏'} · {formatHeldText(asset)}</p>
+          <p>
+            {getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}
+            {' · '}{asset.valueTrackingEnabled ? formatCny(asset.purchasePriceCny) : '仅收藏'}
+            {' · '}{formatHeldText(asset)}{asset.soldDate ? ' · 已卖出' : ''}
+          </p>
         </div>
         <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}</strong>
       </div>
