@@ -61,6 +61,7 @@ import { isFutureLocalDate, toLocalDateKey } from './lib/date'
 import { createDemoAssets } from './lib/demo-data'
 import { downloadTextFile } from './lib/download'
 import { IosNative } from './lib/ios-native'
+import { normalizeArchivedEvents } from './lib/settings-defaults'
 import {
   defaultSettings,
   clearDemoAssets,
@@ -388,17 +389,31 @@ function App() {
     () => allComputedItems.filter((asset) => !asset.event?.trim()),
     [allComputedItems],
   )
+  const archivedEventNames = useMemo(
+    () => new Set(normalizeArchivedEvents(settings.archivedEvents)),
+    [settings.archivedEvents],
+  )
   const eventGroups = useMemo(
     () => groupAssetsByEvent(assets, settings, todayKey),
     [assets, settings, todayKey],
   )
+  const activeEventGroups = useMemo(
+    () => eventGroups.filter((group) => !archivedEventNames.has(group.name)),
+    [eventGroups, archivedEventNames],
+  )
+  const archivedEventGroups = useMemo(
+    () => eventGroups.filter((group) => archivedEventNames.has(group.name)),
+    [eventGroups, archivedEventNames],
+  )
   const eventNames = useMemo(() => {
     const names = new Set<string>()
     for (const asset of assets) {
-      if (asset.kind !== 'service' && asset.event?.trim()) names.add(asset.event.trim())
+      if (asset.kind === 'service') continue
+      const name = asset.event?.trim()
+      if (name && !archivedEventNames.has(name)) names.add(name)
     }
     return [...names].sort((a, b) => a.localeCompare(b, 'zh-CN'))
-  }, [assets])
+  }, [assets, archivedEventNames])
   const computedServices = useMemo(
     () => assets.filter((asset) => asset.kind === 'service').map((asset) => computeService(asset, todayKey)),
     [assets, todayKey],
@@ -480,6 +495,14 @@ function App() {
       await requestAppDialog({ title: '设置未保存', message: '请检查设备存储空间后重试。', confirmLabel: '知道了' })
       return false
     }
+  }
+
+  async function handleToggleEventArchive(name: string, archive: boolean) {
+    const current = normalizeArchivedEvents(settings.archivedEvents)
+    const next = archive
+      ? normalizeArchivedEvents([...current, name])
+      : current.filter((item) => item !== name)
+    await updateSettings({ ...settings, archivedEvents: next })
   }
 
   async function handleAddCustomSubcategory(category: Category, name: string, previousName?: string) {
@@ -770,6 +793,14 @@ function App() {
       const withoutExisting = current.filter((asset) => asset.id !== nextAsset.id)
       return [nextAsset, ...withoutExisting]
     })
+    const savedEvent = nextAsset.event ?? ''
+    if (savedEvent && normalizeArchivedEvents(settings.archivedEvents).includes(savedEvent)) {
+      // Typing or reusing an archived event brings it back to the active list.
+      await updateSettings({
+        ...settings,
+        archivedEvents: normalizeArchivedEvents(settings.archivedEvents).filter((name) => name !== savedEvent),
+      })
+    }
     setSelectedId(null)
     setHomeMode('item')
     setActiveTab('home')
@@ -1054,7 +1085,9 @@ function App() {
                   services={visibleServices}
                   assetCount={computedAssets.length}
                   serviceCount={computedServices.length}
-                  eventGroups={eventGroups}
+                  eventGroups={activeEventGroups}
+                  archivedEventGroups={archivedEventGroups}
+                  onToggleEventArchive={handleToggleEventArchive}
                   customSubcategories={settings.customSubcategories}
                   search={search}
                   category={category}
@@ -1496,6 +1529,7 @@ function RecordsView({
   assetCount,
   serviceCount,
   eventGroups,
+  archivedEventGroups,
   customSubcategories,
   search,
   category,
@@ -1509,6 +1543,7 @@ function RecordsView({
   onServiceSort,
   onOpenAsset,
   onCreate,
+  onToggleEventArchive,
 }: {
   mode: RecordKind
   onModeChange: (mode: RecordKind) => void
@@ -1517,6 +1552,7 @@ function RecordsView({
   assetCount: number
   serviceCount: number
   eventGroups: EventAssetGroup[]
+  archivedEventGroups: EventAssetGroup[]
   customSubcategories: CustomSubcategory[]
   search: string
   category: string
@@ -1530,11 +1566,13 @@ function RecordsView({
   onServiceSort: (value: ServiceSortKey) => void
   onOpenAsset: (id: string) => void
   onCreate: (kind: RecordKind) => void
+  onToggleEventArchive: (name: string, archive: boolean) => void
 }) {
   const isService = mode === 'service'
   const categoryOptions: readonly string[] = isService
     ? ['全部', ...serviceCategories]
     : listFilterCategories
+  const [showArchivedEvents, setShowArchivedEvents] = useState(false)
 
   return (
     <section className="stack records-stack">
@@ -1622,12 +1660,39 @@ function RecordsView({
               group={group}
               customSubcategories={customSubcategories}
               onOpenAsset={onOpenAsset}
+              onToggleArchive={onToggleEventArchive}
             />
           ))}
         </section>
       )}
 
-      {!isService && !assets.length && !eventGroups.length && <EmptyState kind="item" onCreate={() => onCreate('item')} />}
+      {!isService && archivedEventGroups.length > 0 && (
+        <section className="event-groups event-archive" aria-label="已归档事件">
+          <button
+            className="event-archive-toggle"
+            type="button"
+            aria-expanded={showArchivedEvents}
+            onClick={() => setShowArchivedEvents((current) => !current)}
+          >
+            <span>已归档事件（{archivedEventGroups.length}）</span>
+            {showArchivedEvents ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          </button>
+          {showArchivedEvents && archivedEventGroups.map((group) => (
+            <EventGroupSection
+              key={group.name}
+              group={group}
+              customSubcategories={customSubcategories}
+              onOpenAsset={onOpenAsset}
+              archived
+              onToggleArchive={onToggleEventArchive}
+            />
+          ))}
+        </section>
+      )}
+
+      {!isService && !assets.length && !eventGroups.length && !archivedEventGroups.length && (
+        <EmptyState kind="item" onCreate={() => onCreate('item')} />
+      )}
       {isService && !services.length && <EmptyState kind="service" onCreate={() => onCreate('service')} />}
     </section>
   )
@@ -1637,29 +1702,44 @@ function EventGroupSection({
   group,
   customSubcategories,
   onOpenAsset,
+  onToggleArchive,
+  archived = false,
 }: {
   group: EventAssetGroup
   customSubcategories: CustomSubcategory[]
   onOpenAsset: (id: string) => void
+  onToggleArchive: (name: string, archive: boolean) => void
+  archived?: boolean
 }) {
   const [isOpen, setIsOpen] = useState(false)
 
   return (
     <div className={isOpen ? 'event-group is-open' : 'event-group'}>
-      <button
-        className="event-group-toggle"
-        type="button"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((current) => !current)}
-      >
-        <span className="event-group-copy">
-          <strong className="user-copyable">{group.name}</strong>
-          <small>
-            {group.assets.length} 件 · 购入 {formatCny(group.summary.totalPurchase).replace(/\.00$/, '')} · 日均 {formatDailyCny(group.summary.totalDailyCost)}
-          </small>
-        </span>
-        {isOpen ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
-      </button>
+      <div className="event-group-head">
+        <button
+          className="event-group-toggle"
+          type="button"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen((current) => !current)}
+        >
+          <span className="event-group-copy">
+            <strong className="user-copyable">{group.name}</strong>
+            <small>
+              {group.assets.length} 件 · 购入 {formatCny(group.summary.totalPurchase).replace(/\.00$/, '')}
+              {' · '}卖出 {formatCny(group.soldTotal).replace(/\.00$/, '')}
+              {' · '}日均 {formatDailyCny(group.summary.totalDailyCost)}
+            </small>
+          </span>
+          {isOpen ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
+        </button>
+        <button
+          className="event-group-action"
+          type="button"
+          onClick={() => onToggleArchive(group.name, !archived)}
+        >
+          {archived ? '恢复' : '归档'}
+        </button>
+      </div>
       {isOpen && (
         <div className="asset-list event-group-list">
           {group.assets.map((asset) => (

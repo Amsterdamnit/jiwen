@@ -9,7 +9,7 @@ import {
 import { normalizeAsset } from './asset-normalization'
 import { normalizeCustomSubcategories } from './custom-subcategories'
 import { isValidLedgerDateKey, normalizeLedgerEntries } from './ledger'
-import { defaultSettings } from './settings-defaults'
+import { defaultSettings, normalizeArchivedEvents } from './settings-defaults'
 
 export function createBackup(assets: Asset[], settings: Settings, ledger: LedgerEntry[] = []): BackupPayload {
   return {
@@ -96,6 +96,12 @@ export function parseBackup(raw: unknown) {
     )) {
       throw new Error('备份中的自定义分类格式不正确，未导入任何数据')
     }
+    if (settings.archivedEvents !== undefined && (
+      !Array.isArray(settings.archivedEvents)
+      || settings.archivedEvents.some((item: unknown) => typeof item !== 'string')
+    )) {
+      throw new Error('备份中的事件归档设置格式不正确，未导入任何数据')
+    }
   }
 
   return {
@@ -158,6 +164,7 @@ function normalizeImportedSettings(settings: unknown): Settings {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',
     hasSeededDemoData: true,
     customSubcategories: normalizeCustomSubcategories(raw.customSubcategories),
+    archivedEvents: normalizeArchivedEvents(raw.archivedEvents),
   }
 }
 

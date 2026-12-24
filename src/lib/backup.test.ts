@@ -86,6 +86,17 @@ describe('backup helpers', () => {
     expect(buildCsv([detailed])).toContain('"京东","2026-06-01","4500","游戏消费"')
   })
 
+  it('round-trips archived event names and rejects malformed ones', () => {
+    const archived = { ...settings, archivedEvents: [' 摄影 ', '租房', '', '摄影'] }
+    const parsed = parseBackup(JSON.parse(JSON.stringify(createBackup([asset], archived))))
+
+    expect(parsed.settings.archivedEvents).toEqual(['摄影', '租房'])
+    expect(() => parseBackup({ version: 3, assets: [asset], settings: { archivedEvents: '摄影' } }))
+      .toThrow('未导入任何数据')
+    expect(() => parseBackup({ version: 3, assets: [asset], settings: { archivedEvents: ['摄影', 7] } }))
+      .toThrow('未导入任何数据')
+  })
+
   it.each([
     { assets: [null] },
     { assets: [{ ...asset, name: '' }] },

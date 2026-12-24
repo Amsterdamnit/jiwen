@@ -642,6 +642,8 @@ export interface Settings {
   theme: ThemeMode
   hasSeededDemoData: boolean
   customSubcategories: CustomSubcategory[]
+  /** Event category names hidden from event pickers and moved into the archive shelf. */
+  archivedEvents?: string[]
 }
 
 export interface AssetFormValues {

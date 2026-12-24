@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { defaultSettings, loadAssets, replaceAllData } from './lib/storage'
+import { defaultSettings, loadAssets, loadSettings, replaceAllData } from './lib/storage'
 import { toLocalDateKey } from './lib/date'
 import type { Asset } from './types'
 
@@ -102,6 +102,7 @@ describe('item form fields, filters and event groups', () => {
     expect(groupToggle).toHaveTextContent('1 件')
     expect(groupToggle).toHaveTextContent('¥1,200')
     expect(groupToggle).toHaveTextContent('¥1,200.00/天')
+    expect(groupToggle).toHaveTextContent('卖出 ¥800')
     expect(screen.queryByRole('button', { name: /游戏手柄/ })).not.toBeInTheDocument()
 
     fireEvent.click(groupToggle)
@@ -150,5 +151,56 @@ describe('item form fields, filters and event groups', () => {
     expect(groupToggle).toHaveTextContent('¥600')
     fireEvent.click(groupToggle)
     expect(screen.getByRole('button', { name: /赛事装备/ })).toBeInTheDocument()
+  })
+
+  it('archives an event: removes it from event chips and restores it on demand', async () => {
+    await replaceAllData([
+      buildItem({ id: 'camp-1', name: '露营帐篷', purchasePriceCny: 500, event: '露营' }),
+      buildItem({ id: 'sport-1', name: '羽毛球拍', purchasePriceCny: 300, event: '运动消费' }),
+    ], { ...defaultSettings, hasSeededDemoData: true })
+    render(<App />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '新增物品' }, { timeout: 2500 }))
+    let form = await screen.findByRole('dialog', { name: '新增物品' })
+    expect(within(form).getByRole('button', { name: '露营' })).toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: '运动消费' })).toBeInTheDocument()
+    fireEvent.click(within(form).getByTitle('关闭'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新增物品' })).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: '清单' }))
+    const campGroup = screen.getByRole('button', { name: /露营/ }).closest('.event-group') as HTMLElement
+    fireEvent.click(within(campGroup).getByRole('button', { name: '归档' }))
+
+    await waitFor(() => expect((screen.getByRole('region', { name: '已归档事件' }))).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /露营/ })).not.toBeInTheDocument()
+    expect((await loadSettings()).archivedEvents).toEqual(['露营'])
+
+    fireEvent.click(screen.getByRole('button', { name: /已归档事件（1）/ }))
+    const restoredGroup = screen.getByRole('button', { name: /露营/ }).closest('.event-group') as HTMLElement
+    fireEvent.click(within(restoredGroup).getByRole('button', { name: '恢复' }))
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: '已归档事件' })).not.toBeInTheDocument())
+    expect(within(screen.getByRole('region', { name: '事件分类' })).getByRole('button', { name: /露营/ })).toBeInTheDocument()
+    expect((await loadSettings()).archivedEvents).toEqual([])
+
+    fireEvent.click(screen.getByTitle('新增物品'))
+    form = await screen.findByRole('dialog', { name: '新增物品' })
+    expect(within(form).getByRole('button', { name: '露营' })).toBeInTheDocument()
+    fireEvent.click(within(form).getByTitle('关闭'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新增物品' })).not.toBeInTheDocument())
+
+    const activeGroup = screen.getByRole('button', { name: /露营/ }).closest('.event-group') as HTMLElement
+    fireEvent.click(within(activeGroup).getByRole('button', { name: '归档' }))
+    await waitFor(() => expect(within(screen.getByRole('region', { name: '事件分类' })).queryByRole('button', { name: /露营/ })).not.toBeInTheDocument())
+    expect(within(screen.getByRole('region', { name: '已归档事件' })).getByRole('button', { name: /露营/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('新增物品'))
+    form = await screen.findByRole('dialog', { name: '新增物品' })
+    expect(within(form).queryByRole('button', { name: '露营' })).not.toBeInTheDocument()
+    fireEvent.change(within(form).getByPlaceholderText('例如工作电脑、通勤耳机'), { target: { value: '新帐篷' } })
+    fireEvent.change(within(form).getByLabelText('购入金额'), { target: { value: '200' } })
+    fireEvent.change(within(form).getByLabelText('事件分类'), { target: { value: '露营' } })
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新增物品' })).not.toBeInTheDocument())
+    expect((await loadSettings()).archivedEvents).toEqual([])
   })
 })

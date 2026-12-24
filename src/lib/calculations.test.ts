@@ -54,5 +54,16 @@ describe('daily cost calculations', () => {
     expect(game.summary.totalPurchase).toBe(800)
     expect(game.summary.totalDailyCost).toBe(80)
     expect(game.summary.assetCount).toBe(2)
+    expect(game.soldTotal).toBe(0)
+  })
+
+  it('totals sale proceeds per event alongside purchase totals', () => {
+    const sold = { ...asset, id: 'sold', event: '摄影', purchasePriceCny: 1000, soldPriceCny: 600, soldDate: '2026-01-05' }
+    const kept = { ...asset, id: 'kept', event: '摄影', purchasePriceCny: 500 }
+
+    const [group] = groupAssetsByEvent([sold, kept], settings, '2026-01-10')
+
+    expect(group.summary.totalPurchase).toBe(1500)
+    expect(group.soldTotal).toBe(600)
   })
 })

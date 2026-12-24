@@ -21,6 +21,8 @@ export interface EventAssetGroup {
   name: string
   assets: ComputedAsset[]
   summary: PortfolioSummary
+  /** Total sale/refund amount recorded for the items in this event. */
+  soldTotal: number
 }
 
 function isValidDateKey(value: string | undefined): value is string {
@@ -161,6 +163,7 @@ export function groupAssetsByEvent(
         name,
         assets: computed,
         summary: summarizePortfolio(items, settings, todayKey),
+        soldTotal: items.reduce((total, item) => total + (item.soldPriceCny ?? 0), 0),
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
