@@ -2493,7 +2493,7 @@ function AssetCard({
         </div>
         <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}</strong>
       </div>
-      <ChevronRight size={18} />
+      <ChevronRight size={14} aria-hidden="true" />
     </button>
   )
 }
@@ -2530,7 +2530,7 @@ function ServiceCard({
         </div>
         <strong>{dailyValue}</strong>
       </div>
-      <ChevronRight size={18} />
+      <ChevronRight size={14} aria-hidden="true" />
     </button>
   )
 }
