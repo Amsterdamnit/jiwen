@@ -156,4 +156,26 @@ describe('custom kinds with text badges', () => {
     })))
     expect(storage.updateCustomSubcategory).not.toHaveBeenCalled()
   })
+
+  it('offers 游戏 as a built-in digital kind with the gamepad graphic', async () => {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '新增物品' }, { timeout: 2500 }))
+    const form = screen.getByRole('dialog', { name: '新增物品' })
+    expect(within(form).getByRole('button', { name: '游戏' })).toBeInTheDocument()
+    fireEvent.click(within(form).getByRole('button', { name: '游戏' }))
+    fireEvent.change(within(form).getByRole('textbox', { name: '物品名称' }), { target: { value: '赛博游戏' } })
+    fireEvent.click(within(form).getByRole('switch', { name: /计算日均成本/ }))
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(storage.saveAsset).toHaveBeenCalledWith(expect.objectContaining({
+      name: '赛博游戏', category: '数码', subcategory: '游戏',
+    })))
+    fireEvent.click(screen.getByRole('button', { name: '清单' }))
+    const row = screen.getByRole('button', { name: /赛博游戏/ })
+    expect(row.querySelector<HTMLElement>('.item-category-glyph')?.style.getPropertyValue('--catalog-glyph-url'))
+      .toBe(`url("${itemCategoryIconUrls.game}")`)
+    fireEvent.click(row)
+    const detail = screen.getByRole('dialog', { name: '物品详情' })
+    expect(within(detail).getByText('数码 / 游戏')).toBeInTheDocument()
+    expect(detail.querySelector('.custom-kind-glyph')).not.toBeInTheDocument()
+  })
 })

@@ -27,6 +27,7 @@ export const categoryGroups = [
       { name: '游戏主机', emoji: '🎮', iconKey: 'game-station' },
       { name: '掌机', emoji: '🎮', iconKey: 'handheld-console' },
       { name: '游戏设备', emoji: '🎮', iconKey: 'game-device' },
+      { name: '游戏', emoji: '🎮', iconKey: 'game' },
       { name: '电视', emoji: '📺', iconKey: 'television' },
       { name: '投影仪', emoji: '📽️', iconKey: 'projector' },
       { name: '打印机', emoji: '📦', iconKey: 'printer' },
@@ -568,6 +569,11 @@ export function normalizeCategoryPair(category: string, subcategory?: string, ki
 
   if (directGroup) {
     const normalizedSubcategory = subcategory?.trim()
+    // A real built-in kind wins over a legacy alias with the same name, e.g.
+    // the new 数码/游戏 kind must not be rewritten to the old 游戏设备 mapping.
+    if (normalizedSubcategory && directGroup.items.some((item) => item.name === normalizedSubcategory)) {
+      return finish({ category: directGroup.name, subcategory: normalizedSubcategory })
+    }
     const migratedSubcategory = normalizedSubcategory && Object.hasOwn(legacyCategoryMap, normalizedSubcategory)
       ? legacyCategoryMap[normalizedSubcategory] : undefined
 

@@ -71,15 +71,26 @@ describe('scene-based category compatibility', () => {
     expect(groups.map((group) => getCategoryDisplayName(group.name))).toEqual([
       '数码', '家居', '穿戴', '运动', '日用', '个护', '饮食', '出行', '工具', '文娱', '凭证',
     ])
-    expect(groups.map((group) => group.items.length)).toEqual([28, 24, 14, 19, 11, 7, 8, 6, 6, 9, 6])
+    expect(groups.map((group) => group.items.length)).toEqual([29, 24, 14, 19, 11, 7, 8, 6, 6, 9, 6])
     const names = groups.flatMap((group) => group.items.map((kind) => kind.name))
-    expect(names).toHaveLength(138)
+    expect(names).toHaveLength(139)
     expect(names).toContain('首饰')
     expect(names).toContain('露营')
     expect(names).toContain('图书')
+    expect(names).toContain('游戏')
+    expect(groups.find((group) => group.name === '数码')?.items.find((kind) => kind.name === '游戏'))
+      .toMatchObject({ iconKey: 'game' })
     for (const group of groups) {
       expect(new Set(group.items.map((kind) => kind.name)).size).toBe(group.items.length)
     }
+  })
+
+  it('keeps the new built-in digital game kind while migrating the former 游戏 category alias', () => {
+    expect(normalizeCategoryPair('数码', '游戏')).toEqual({ category: '数码', subcategory: '游戏' })
+    expect(normalizeCategoryPair('游戏', '')).toEqual({ category: '数码', subcategory: '游戏设备' })
+    expect(normalizeAsset({ ...item, category: '数码', subcategory: '游戏' }))
+      .toMatchObject({ category: '数码', subcategory: '游戏' })
+    expect(getSubcategoryMeta('游戏', [], '数码')).toMatchObject({ category: '数码', iconKey: 'game' })
   })
 
   it('does not move same-named custom kinds from unrelated source categories', () => {

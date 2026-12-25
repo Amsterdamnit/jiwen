@@ -262,6 +262,6 @@ describe('App startup', () => {
     expect(subcategoryPages[0].querySelectorAll('.category-option')).toHaveLength(9)
     expect(subcategoryPages[1].querySelectorAll('.category-option')).toHaveLength(9)
     expect(subcategoryPages[2].querySelectorAll('.category-option')).toHaveLength(9)
-    expect(subcategoryPages[3].querySelectorAll('.category-option')).toHaveLength(2)
+    expect(subcategoryPages[3].querySelectorAll('.category-option')).toHaveLength(3)
   })
 })
