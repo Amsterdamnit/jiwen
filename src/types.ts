@@ -640,8 +640,8 @@ export type BillingMode =
 export type BillingCycle = 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom'
 export type AiUsageTag = '对话' | '编程' | '图像视频' | '搜索研究' | 'API'
 
-/** How an item left use. `sold` keeps the sale price; the other two only stop the daily cost. */
-export type ItemEndReason = 'sold' | 'damaged' | 'retired'
+/** How an item left use. `sold` keeps the sale price; the others only stop the daily cost. */
+export type ItemEndReason = 'sold' | 'damaged' | 'retired' | 'used'
 export type ItemStatus = 'in-use' | ItemEndReason
 
 export const itemStatusLabels: Record<ItemStatus, string> = {
@@ -649,10 +649,16 @@ export const itemStatusLabels: Record<ItemStatus, string> = {
   sold: '已卖出',
   damaged: '已损坏',
   retired: '已停用',
+  used: '已使用',
 }
 
 export function getItemStatus(asset: Pick<Asset, 'endReason' | 'soldDate' | 'soldPriceCny'>): ItemStatus {
-  if (asset.endReason === 'sold' || asset.endReason === 'damaged' || asset.endReason === 'retired') {
+  if (
+    asset.endReason === 'sold'
+    || asset.endReason === 'damaged'
+    || asset.endReason === 'retired'
+    || asset.endReason === 'used'
+  ) {
     return asset.endReason
   }
   // A recorded sale amount also means the item has left use, even when the
@@ -671,7 +677,7 @@ export interface Asset {
   purchaseDate: string
   /** Optional fields added in 1.3; older records normalize to empty strings. */
   purchasePlatform?: string
-  /** End date for sold, damaged and retired items. */
+  /** End date for sold, damaged, retired and used items. */
   soldDate?: string
   soldPriceCny?: number
   /** Added in 1.5; missing values mean `sold` when a soldDate exists. */

@@ -1,7 +1,7 @@
 {
   "name": "jiwen",
   "private": true,
-  "version": "1.9.0",
+  "version": "2.0.0",
   "description": "本地优先的个人物品、订阅与日常记账管理工具（几文 JiWen）",
   "license": "MIT",
   "type": "module",

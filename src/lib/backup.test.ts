@@ -105,9 +105,10 @@ describe('backup helpers', () => {
       .toThrow('未导入任何数据')
   })
 
-  it('round-trips damaged/retired statuses and removed categories', () => {
+  it('round-trips damaged/retired/used statuses and removed categories', () => {
     const damaged: Asset = { ...asset, id: 'damaged', endReason: 'damaged', soldDate: '2026-06-01', soldPriceCny: 0 }
     const retired: Asset = { ...asset, id: 'retired', endReason: 'retired', soldDate: '2026-07-01' }
+    const used: Asset = { ...asset, id: 'used', endReason: 'used', soldDate: '2026-08-01', soldPriceCny: 0 }
     const removed = {
       ...settings,
       deletedSubcategories: [
@@ -115,14 +116,16 @@ describe('backup helpers', () => {
         { category: '数码' as const, name: '显示器' },
       ],
     }
-    const parsed = parseBackup(JSON.parse(JSON.stringify(createBackup([damaged, retired], removed))))
+    const parsed = parseBackup(JSON.parse(JSON.stringify(createBackup([damaged, retired, used], removed))))
 
     expect(parsed.assets[0]).toMatchObject({ endReason: 'damaged', soldDate: '2026-06-01' })
     expect(parsed.assets[1]).toMatchObject({ endReason: 'retired', soldDate: '2026-07-01' })
+    expect(parsed.assets[2]).toMatchObject({ endReason: 'used', soldDate: '2026-08-01' })
     expect(parsed.settings.deletedSubcategories).toEqual([{ category: '数码', name: '显示器' }])
-    expect(buildCsv([asset, damaged, retired])).toContain('"使用中"')
-    expect(buildCsv([asset, damaged, retired])).toContain('"已损坏"')
-    expect(buildCsv([asset, damaged, retired])).toContain('"已停用"')
+    expect(buildCsv([asset, damaged, retired, used])).toContain('"使用中"')
+    expect(buildCsv([asset, damaged, retired, used])).toContain('"已损坏"')
+    expect(buildCsv([asset, damaged, retired, used])).toContain('"已停用"')
+    expect(buildCsv([asset, damaged, retired, used])).toContain('"已使用"')
   })
 
   it.each([

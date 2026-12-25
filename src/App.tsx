@@ -191,6 +191,7 @@ const emptyForm: AssetFormValues = {
 const itemStatusOptions: Array<{ value: ItemStatus; label: string }> = [
   { value: 'in-use', label: itemStatusLabels['in-use'] },
   { value: 'sold', label: itemStatusLabels.sold },
+  { value: 'used', label: itemStatusLabels.used },
   { value: 'damaged', label: itemStatusLabels.damaged },
   { value: 'retired', label: itemStatusLabels.retired },
 ]
@@ -803,10 +804,16 @@ function App() {
     const soldDate = endStatus === 'in-use' ? '' : formValues.soldDate
     const soldPriceText = formValues.soldPriceCny.trim()
     const soldPriceCny = endStatus === 'sold' && soldPriceText ? Number(soldPriceText) : 0
-    const endDateLabel = endStatus === 'sold' ? '卖出时间' : '结束时间'
+    const endDateLabel = endStatus === 'sold'
+      ? '卖出时间'
+      : endStatus === 'used' ? '使用时间' : '结束时间'
 
     if (endStatus !== 'in-use' && !soldDate) {
-      setFormError(endStatus === 'sold' ? '已卖出时请选择卖出时间' : '请选择结束时间')
+      setFormError(
+        endStatus === 'sold'
+          ? '已卖出时请选择卖出时间'
+          : endStatus === 'used' ? '已使用时请选择使用时间' : '请选择结束时间',
+      )
       return
     }
     if (endStatus === 'sold' && soldPriceText && !Number.isFinite(soldPriceCny)) {
@@ -2123,9 +2130,9 @@ function AssetForm({
                 {values.endStatus !== 'in-use' && (
                   <div className={values.endStatus === 'sold' ? 'field-grid end-fields' : 'field-grid end-fields single'}>
                     <div className="field">
-                      <span>{values.endStatus === 'sold' ? '卖出时间' : '结束时间'}</span>
+                      <span>{values.endStatus === 'sold' ? '卖出时间' : values.endStatus === 'used' ? '使用时间' : '结束时间'}</span>
                       <ThemeDatePicker
-                        label={values.endStatus === 'sold' ? '卖出时间' : '结束时间'}
+                        label={values.endStatus === 'sold' ? '卖出时间' : values.endStatus === 'used' ? '使用时间' : '结束时间'}
                         min={values.purchaseDate || undefined}
                         max={todayKey}
                         value={values.soldDate}
@@ -2540,7 +2547,11 @@ function AssetDetail({
 }) {
   const status = getItemStatus(asset)
   const isEnded = status !== 'in-use'
-  const endDateLabel = status === 'sold' ? '卖出时间' : status === 'damaged' ? '损坏时间' : '停用时间'
+  const endDateLabel = status === 'sold'
+    ? '卖出时间'
+    : status === 'used'
+      ? '使用时间'
+      : status === 'damaged' ? '损坏时间' : '停用时间'
 
   return (
     <div className={isClosing ? 'sheet-backdrop closing' : 'sheet-backdrop'} role="dialog" aria-modal="true" aria-label="物品详情">

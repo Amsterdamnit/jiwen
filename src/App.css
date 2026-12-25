@@ -2025,9 +2025,9 @@
 
 .status-chip-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding-bottom: 2px;
-  overflow-x: auto;
 }
 
 .status-chip {

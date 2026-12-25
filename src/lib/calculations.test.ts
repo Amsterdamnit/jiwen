@@ -40,13 +40,16 @@ describe('daily cost calculations', () => {
     expect(computeAsset(sold, settings, '2026-01-10').soldPriceCny).toBe(400)
   })
 
-  it('also freezes daily cost for damaged and retired items without a sale price', () => {
+  it('also freezes daily cost for damaged, retired and used items without a sale price', () => {
     const damaged = { ...asset, endReason: 'damaged' as const, soldDate: '2026-01-05' }
     const retired = { ...asset, endReason: 'retired' as const, soldDate: '2026-01-05' }
+    const used = { ...asset, endReason: 'used' as const, soldDate: '2026-01-05' }
 
     expect(computeAsset(damaged, settings, '2026-03-01')).toMatchObject({ daysHeld: 5, dailyCost: 200 })
     expect(computeAsset(damaged, settings, '2026-03-01').soldPriceCny).toBeUndefined()
     expect(computeAsset(retired, settings, '2026-03-01')).toMatchObject({ daysHeld: 5, dailyCost: 200 })
+    expect(computeAsset(used, settings, '2026-03-01')).toMatchObject({ daysHeld: 5, dailyCost: 200 })
+    expect(computeAsset(used, settings, '2026-03-01').soldPriceCny).toBeUndefined()
   })
 
   it('groups event-tagged items with separate totals and excludes them from other groups', () => {
@@ -69,11 +72,14 @@ describe('daily cost calculations', () => {
   it('totals sale proceeds per event alongside purchase totals', () => {
     const sold = { ...asset, id: 'sold', event: '摄影', purchasePriceCny: 1000, soldPriceCny: 600, soldDate: '2026-01-05' }
     const kept = { ...asset, id: 'kept', event: '摄影', purchasePriceCny: 500 }
+    const used = { ...asset, id: 'used', event: '摄影', purchasePriceCny: 200, endReason: 'used' as const, soldDate: '2026-01-06' }
 
-    const [group] = groupAssetsByEvent([sold, kept], settings, '2026-01-10')
+    const [group] = groupAssetsByEvent([sold, kept, used], settings, '2026-01-10')
 
-    expect(group.summary.totalPurchase).toBe(1500)
+    expect(group.summary.totalPurchase).toBe(1700)
     expect(group.soldTotal).toBe(600)
+    expect(group.assets.map((item) => item.id)).toContain('used')
+    expect(getItemStatus(used)).toBe('used')
   })
 
   it('treats a recorded sale amount without a sale date as sold', () => {

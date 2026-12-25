@@ -122,7 +122,7 @@ describe('item status, form order and category management', () => {
     expect(screen.getByRole('button', { name: /新耳机/ }).querySelector('.item-status-badge.in-use')).toHaveTextContent('使用中')
   })
 
-  it('records damaged and retired status with an end date and no sale price', async () => {
+  it('records damaged, retired and used statuses with an end date and no sale price', async () => {
     await replaceAllData([buildItem()], { ...defaultSettings, hasSeededDemoData: true })
     await renderApp()
     fireEvent.click(screen.getByRole('button', { name: /测试手机/ }))
@@ -151,6 +151,19 @@ describe('item status, form order and category management', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑物品' })).not.toBeInTheDocument())
     expect((await loadAssets())[0]).toMatchObject({ endReason: 'retired', soldDate: toLocalDateKey(), soldPriceCny: 0 })
     expect(screen.getByRole('dialog', { name: '物品详情' }).querySelector('.item-status-badge')).toHaveTextContent('已停用')
+
+    fireEvent.click(within(screen.getByRole('dialog', { name: '物品详情' })).getByRole('button', { name: '编辑' }))
+    form = screen.getByRole('dialog', { name: '编辑物品' })
+    fireEvent.click(within(form).getByRole('button', { name: '已使用' }))
+    expect(within(form).getByText('使用时间')).toBeInTheDocument()
+    expect(within(form).queryByLabelText('卖出价格')).not.toBeInTheDocument()
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑物品' })).not.toBeInTheDocument())
+    expect((await loadAssets())[0]).toMatchObject({ endReason: 'used', soldDate: toLocalDateKey(), soldPriceCny: 0 })
+    const usedDetail = screen.getByRole('dialog', { name: '物品详情' })
+    expect(usedDetail.querySelector('.item-status-badge')).toHaveTextContent('已使用')
+    expect(within(usedDetail).getByText('使用时间').closest('.detail-row')).toHaveTextContent(toLocalDateKey())
+    expect(within(usedDetail).queryByText('卖出价格')).not.toBeInTheDocument()
   })
 
   it('deletes a built-in category and restores it when added again', async () => {

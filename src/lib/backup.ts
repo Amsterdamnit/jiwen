@@ -80,7 +80,13 @@ export function parseBackup(raw: unknown) {
         throw new Error(`${label}的内容格式不正确，未导入任何数据`)
       }
     }
-    if (asset.endReason !== undefined && asset.endReason !== 'sold' && asset.endReason !== 'damaged' && asset.endReason !== 'retired') {
+    if (
+      asset.endReason !== undefined
+      && asset.endReason !== 'sold'
+      && asset.endReason !== 'damaged'
+      && asset.endReason !== 'retired'
+      && asset.endReason !== 'used'
+    ) {
       throw new Error(`${label}的结束状态无效，未导入任何数据`)
     }
   })

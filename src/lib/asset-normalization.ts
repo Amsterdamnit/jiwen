@@ -62,7 +62,10 @@ export function normalizeAsset(asset: Partial<Asset>): Asset {
   const soldDate = /^\d{4}-\d{2}-\d{2}$/.test(String(asset.soldDate || ''))
     ? String(asset.soldDate)
     : ''
-  const endReason = asset.endReason === 'sold' || asset.endReason === 'damaged' || asset.endReason === 'retired'
+  const endReason = asset.endReason === 'sold'
+    || asset.endReason === 'damaged'
+    || asset.endReason === 'retired'
+    || asset.endReason === 'used'
     ? asset.endReason
     : soldDate ? 'sold' : undefined
 
