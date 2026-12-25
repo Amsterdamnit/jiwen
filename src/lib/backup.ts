@@ -1,5 +1,7 @@
 import {
   getCategoryDisplayName,
+  getItemStatus,
+  itemStatusLabels,
   normalizeCategoryPair,
   type Asset,
   type BackupPayload,
@@ -9,7 +11,7 @@ import {
 import { normalizeAsset } from './asset-normalization'
 import { normalizeCustomSubcategories } from './custom-subcategories'
 import { isValidLedgerDateKey, normalizeLedgerEntries } from './ledger'
-import { defaultSettings, normalizeArchivedEvents } from './settings-defaults'
+import { defaultSettings, normalizeArchivedEvents, normalizeDeletedSubcategories } from './settings-defaults'
 
 export function createBackup(assets: Asset[], settings: Settings, ledger: LedgerEntry[] = []): BackupPayload {
   return {
@@ -78,6 +80,9 @@ export function parseBackup(raw: unknown) {
         throw new Error(`${label}的内容格式不正确，未导入任何数据`)
       }
     }
+    if (asset.endReason !== undefined && asset.endReason !== 'sold' && asset.endReason !== 'damaged' && asset.endReason !== 'retired') {
+      throw new Error(`${label}的结束状态无效，未导入任何数据`)
+    }
   })
 
   if (payload.settings !== undefined && payload.settings !== null) {
@@ -101,6 +106,15 @@ export function parseBackup(raw: unknown) {
       || settings.archivedEvents.some((item: unknown) => typeof item !== 'string')
     )) {
       throw new Error('备份中的事件归档设置格式不正确，未导入任何数据')
+    }
+    if (settings.deletedSubcategories !== undefined && (
+      !Array.isArray(settings.deletedSubcategories)
+      || settings.deletedSubcategories.some((item: unknown) =>
+        !item || typeof item !== 'object' || Array.isArray(item)
+        || typeof (item as Record<string, unknown>).category !== 'string'
+        || typeof (item as Record<string, unknown>).name !== 'string')
+    )) {
+      throw new Error('备份中的分类删除设置格式不正确，未导入任何数据')
     }
   }
 
@@ -164,6 +178,7 @@ function normalizeImportedSettings(settings: unknown): Settings {
     theme: raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'system',
     hasSeededDemoData: true,
     customSubcategories: normalizeCustomSubcategories(raw.customSubcategories),
+    deletedSubcategories: normalizeDeletedSubcategories(raw.deletedSubcategories),
     archivedEvents: normalizeArchivedEvents(raw.archivedEvents),
   }
 }
@@ -186,6 +201,7 @@ export function buildCsv(assets: Asset[]) {
     '卖出时间',
     '卖出价格',
     '事件分类',
+    '状态',
   ]
   const rows = assets.map((asset) => [
     asset.kind === 'service' ? '服务' : '物品',
@@ -205,6 +221,7 @@ export function buildCsv(assets: Asset[]) {
     asset.kind === 'service' ? '' : asset.soldDate ?? '',
     asset.kind === 'service' ? '' : asset.soldPriceCny ? String(asset.soldPriceCny) : '',
     asset.kind === 'service' ? '' : asset.event ?? '',
+    asset.kind === 'service' ? '' : itemStatusLabels[getItemStatus(asset)],
   ])
 
   return `\uFEFF${[header, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\n')}`

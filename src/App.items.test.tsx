@@ -74,6 +74,7 @@ describe('item form fields, filters and event groups', () => {
     fireEvent.change(within(form).getByLabelText('购入平台'), { target: { value: '京东' } })
     fireEvent.change(within(form).getByLabelText('事件分类'), { target: { value: '游戏消费' } })
 
+    fireEvent.click(within(form).getByRole('button', { name: '已卖出' }))
     fireEvent.click(within(form).getByRole('button', { name: /^卖出时间：/ }))
     const calendar = await screen.findByRole('dialog', { name: '选择卖出时间' })
     fireEvent.click(within(calendar).getByRole('button', { name: '今天' }))

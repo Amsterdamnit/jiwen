@@ -97,6 +97,26 @@ describe('backup helpers', () => {
       .toThrow('未导入任何数据')
   })
 
+  it('round-trips damaged/retired statuses and removed categories', () => {
+    const damaged: Asset = { ...asset, id: 'damaged', endReason: 'damaged', soldDate: '2026-06-01', soldPriceCny: 0 }
+    const retired: Asset = { ...asset, id: 'retired', endReason: 'retired', soldDate: '2026-07-01' }
+    const removed = {
+      ...settings,
+      deletedSubcategories: [
+        { category: '数码' as const, name: '显示器' },
+        { category: '数码' as const, name: '显示器' },
+      ],
+    }
+    const parsed = parseBackup(JSON.parse(JSON.stringify(createBackup([damaged, retired], removed))))
+
+    expect(parsed.assets[0]).toMatchObject({ endReason: 'damaged', soldDate: '2026-06-01' })
+    expect(parsed.assets[1]).toMatchObject({ endReason: 'retired', soldDate: '2026-07-01' })
+    expect(parsed.settings.deletedSubcategories).toEqual([{ category: '数码', name: '显示器' }])
+    expect(buildCsv([asset, damaged, retired])).toContain('"使用中"')
+    expect(buildCsv([asset, damaged, retired])).toContain('"已损坏"')
+    expect(buildCsv([asset, damaged, retired])).toContain('"已停用"')
+  })
+
   it.each([
     { assets: [null] },
     { assets: [{ ...asset, name: '' }] },
@@ -105,8 +125,11 @@ describe('backup helpers', () => {
     { assets: [{ ...asset, soldPriceCny: -1 }] },
     { assets: [{ ...asset, soldDate: '2026-13-01' }] },
     { assets: [{ ...asset, event: 123 }] },
+    { assets: [{ ...asset, endReason: 'lost' }] },
     { assets: [asset, asset] },
     { assets: [asset], settings: { customSubcategories: [null] } },
+    { assets: [asset], settings: { deletedSubcategories: '显示器' } },
+    { assets: [asset], settings: { deletedSubcategories: [{ category: '数码', name: 7 }] } },
   ])('rejects malformed backups before replacing data: %#', (payload) => {
     expect(() => parseBackup({ version: 2, ...payload })).toThrow('未导入任何数据')
   })

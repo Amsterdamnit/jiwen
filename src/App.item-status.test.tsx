@@ -1,0 +1,197 @@
+import 'fake-indexeddb/auto'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { defaultSettings, loadAssets, loadSettings, replaceAllData } from './lib/storage'
+import { toLocalDateKey } from './lib/date'
+import type { Asset } from './types'
+
+vi.mock('@capacitor/app', () => ({
+  App: {
+    addListener: vi.fn(async () => ({ remove: vi.fn() })),
+    exitApp: vi.fn(),
+  },
+}))
+
+vi.mock('@capacitor/splash-screen', () => ({
+  SplashScreen: { hide: vi.fn(async () => undefined) },
+}))
+
+vi.mock('@capacitor/status-bar', () => ({
+  Style: { Dark: 'DARK', Light: 'LIGHT' },
+  StatusBar: {
+    setOverlaysWebView: vi.fn(async () => undefined),
+    setBackgroundColor: vi.fn(async () => undefined),
+    setStyle: vi.fn(async () => undefined),
+  },
+}))
+
+function buildItem(overrides: Partial<Asset> = {}): Asset {
+  return {
+    id: 'item-1',
+    name: '测试手机',
+    kind: 'item',
+    category: '数码',
+    subcategory: '手机',
+    valueTrackingEnabled: true,
+    purchasePriceCny: 1000,
+    purchaseDate: '2026-12-20',
+    photoDataUrl: '',
+    note: '',
+    createdAt: '2026-12-24T04:00:00.000Z',
+    updatedAt: '2026-12-24T04:00:00.000Z',
+    ...overrides,
+  }
+}
+
+async function renderApp() {
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: '清单' }, { timeout: 2500 }))
+}
+
+describe('item status, form order and category management', () => {
+  beforeEach(async () => {
+    await replaceAllData([], { ...defaultSettings, hasSeededDemoData: true })
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: false,
+      media: '(prefers-color-scheme: dark)',
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })))
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0)
+      return 1
+    })
+  })
+
+  it('orders new item fields from purchase details to note', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByTitle('新增物品'))
+    const form = await screen.findByRole('dialog', { name: '新增物品' })
+    const labels = [
+      within(form).getByText('物品名称'),
+      within(form).getByText('购买时间'),
+      within(form).getByText('购入平台'),
+      within(form).getByText('物品状态'),
+      within(form).getByText('事件分类（可选）'),
+      within(form).getByText('物品分类'),
+      within(form).getByText('备注'),
+    ]
+    for (let index = 0; index < labels.length - 1; index += 1) {
+      expect(labels[index].compareDocumentPosition(labels[index + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+  })
+
+  it('shows a green in-use badge and returns to the detail page after editing', async () => {
+    await replaceAllData([buildItem()], { ...defaultSettings, hasSeededDemoData: true })
+    await renderApp()
+
+    const card = screen.getByRole('button', { name: /测试手机/ })
+    expect(card.querySelector('.item-status-badge.in-use')).toHaveTextContent('使用中')
+
+    fireEvent.click(card)
+    const detail = screen.getByRole('dialog', { name: '物品详情' })
+    expect(detail.querySelector('.item-status-badge.in-use')).toHaveTextContent('使用中')
+    fireEvent.click(within(detail).getByRole('button', { name: '编辑' }))
+    const form = screen.getByRole('dialog', { name: '编辑物品' })
+    fireEvent.change(within(form).getByRole('textbox', { name: '物品名称' }), { target: { value: '改名手机' } })
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑物品' })).not.toBeInTheDocument())
+    const detailAgain = screen.getByRole('dialog', { name: '物品详情' })
+    expect(within(detailAgain).getByRole('heading', { name: '改名手机' })).toBeInTheDocument()
+    fireEvent.click(within(detailAgain).getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '物品详情' })).not.toBeInTheDocument())
+    expect(screen.getByPlaceholderText('搜索名称或备注')).toBeInTheDocument()
+    expect((await loadAssets())[0].name).toBe('改名手机')
+  })
+
+  it('keeps the list page after creating an item from the list', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByTitle('新增物品'))
+    const form = await screen.findByRole('dialog', { name: '新增物品' })
+    fireEvent.change(within(form).getByPlaceholderText('例如工作电脑、通勤耳机'), { target: { value: '新耳机' } })
+    fireEvent.click(within(form).getByRole('switch', { name: /计算日均成本/ }))
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新增物品' })).not.toBeInTheDocument())
+    expect(screen.getByPlaceholderText('搜索名称或备注')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /新耳机/ }).querySelector('.item-status-badge.in-use')).toHaveTextContent('使用中')
+  })
+
+  it('records damaged and retired status with an end date and no sale price', async () => {
+    await replaceAllData([buildItem()], { ...defaultSettings, hasSeededDemoData: true })
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: /测试手机/ }))
+    let detail = screen.getByRole('dialog', { name: '物品详情' })
+    fireEvent.click(within(detail).getByRole('button', { name: '编辑' }))
+    let form = screen.getByRole('dialog', { name: '编辑物品' })
+    fireEvent.click(within(form).getByRole('button', { name: '已损坏' }))
+    expect(within(form).queryByLabelText('卖出价格')).not.toBeInTheDocument()
+    fireEvent.click(within(form).getByRole('button', { name: /^结束时间：/ }))
+    const calendar = await screen.findByRole('dialog', { name: '选择结束时间' })
+    fireEvent.click(within(calendar).getByRole('button', { name: '今天' }))
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑物品' })).not.toBeInTheDocument())
+    const saved = (await loadAssets())[0]
+    expect(saved).toMatchObject({ endReason: 'damaged', soldDate: toLocalDateKey(), soldPriceCny: 0 })
+    detail = screen.getByRole('dialog', { name: '物品详情' })
+    expect(detail.querySelector('.item-status-badge')).toHaveTextContent('已损坏')
+    expect(within(detail).getByText('损坏时间').closest('.detail-row')).toHaveTextContent(toLocalDateKey())
+    expect(within(detail).queryByText('卖出价格')).not.toBeInTheDocument()
+
+    fireEvent.click(within(detail).getByRole('button', { name: '编辑' }))
+    form = screen.getByRole('dialog', { name: '编辑物品' })
+    fireEvent.click(within(form).getByRole('button', { name: '已停用' }))
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑物品' })).not.toBeInTheDocument())
+    expect((await loadAssets())[0]).toMatchObject({ endReason: 'retired', soldDate: toLocalDateKey(), soldPriceCny: 0 })
+    expect(screen.getByRole('dialog', { name: '物品详情' }).querySelector('.item-status-badge')).toHaveTextContent('已停用')
+  })
+
+  it('deletes a built-in category and restores it when added again', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByTitle('新增物品'))
+    const form = await screen.findByRole('dialog', { name: '新增物品' })
+    fireEvent.click(within(form).getByRole('button', { name: '显示器' }))
+    expect(within(form).getByRole('button', { name: '显示器' })).toHaveClass('active')
+    fireEvent.click(within(form).getByRole('button', { name: '删除种类' }))
+    const confirm = screen.getByRole('alertdialog', { name: '删除分类「显示器」？' })
+    fireEvent.click(within(confirm).getByRole('button', { name: '删除' }))
+
+    await waitFor(() => expect(within(form).queryByRole('button', { name: '显示器' })).not.toBeInTheDocument())
+    expect((await loadSettings()).deletedSubcategories).toEqual([{ category: '数码', name: '显示器' }])
+    expect(within(form).getByRole('button', { name: '手机' })).toHaveClass('active')
+
+    fireEvent.click(within(form).getByRole('button', { name: '自定义' }))
+    const panel = within(form).getByRole('group', { name: '新增自定义种类' })
+    fireEvent.change(within(panel).getByRole('textbox', { name: '种类名称' }), { target: { value: '显示器' } })
+    fireEvent.click(within(panel).getByRole('button', { name: '添加种类' }))
+    await waitFor(() => expect(within(form).getByRole('button', { name: '显示器' })).toHaveClass('active'))
+    expect((await loadSettings()).deletedSubcategories).toEqual([])
+    expect((await loadSettings()).customSubcategories).toEqual([])
+  })
+
+  it('deletes a custom category from the picker', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByTitle('新增物品'))
+    const form = await screen.findByRole('dialog', { name: '新增物品' })
+    fireEvent.click(within(form).getByRole('button', { name: '运动' }))
+    fireEvent.click(within(form).getByRole('button', { name: '自定义' }))
+    const panel = within(form).getByRole('group', { name: '新增自定义种类' })
+    fireEvent.change(within(panel).getByRole('textbox', { name: '种类名称' }), { target: { value: '滑板车' } })
+    expect(panel.querySelector('.custom-kind-glyph')).toHaveTextContent('滑板车')
+    fireEvent.click(within(panel).getByRole('button', { name: '添加种类' }))
+    await waitFor(() => expect(within(form).getByRole('button', { name: '滑板车' })).toHaveClass('active'))
+
+    fireEvent.click(within(form).getByRole('button', { name: '删除种类' }))
+    const confirm = screen.getByRole('alertdialog', { name: '删除分类「滑板车」？' })
+    fireEvent.click(within(confirm).getByRole('button', { name: '删除' }))
+    await waitFor(() => expect(within(form).queryByRole('button', { name: '滑板车' })).not.toBeInTheDocument())
+    expect((await loadSettings()).customSubcategories).toEqual([])
+  })
+})

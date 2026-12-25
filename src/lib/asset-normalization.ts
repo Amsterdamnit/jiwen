@@ -62,6 +62,9 @@ export function normalizeAsset(asset: Partial<Asset>): Asset {
   const soldDate = /^\d{4}-\d{2}-\d{2}$/.test(String(asset.soldDate || ''))
     ? String(asset.soldDate)
     : ''
+  const endReason = asset.endReason === 'sold' || asset.endReason === 'damaged' || asset.endReason === 'retired'
+    ? asset.endReason
+    : soldDate ? 'sold' : undefined
 
   return {
     id: String(asset.id || createAssetId()),
@@ -79,6 +82,7 @@ export function normalizeAsset(asset: Partial<Asset>): Asset {
     soldPriceCny: Number.isFinite(Number(asset.soldPriceCny))
       ? Math.max(0, Number(asset.soldPriceCny))
       : 0,
+    ...(endReason ? { endReason } : {}),
     event: String(asset.event || '').trim(),
     photoDataUrl: String(asset.photoDataUrl || ''),
     note: String(asset.note || ''),

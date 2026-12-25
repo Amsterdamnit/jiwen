@@ -375,6 +375,12 @@ export interface CustomSubcategory extends CategoryItem {
   category: Category
 }
 
+/** A built-in or custom item kind the user removed from the picker. */
+export interface DeletedSubcategory {
+  category: Category
+  name: string
+}
+
 export interface CategoryGroup {
   name: Category
   items: CategoryItem[]
@@ -449,33 +455,50 @@ export function getActiveItemCategory(category: string, subcategory?: string): (
   return '日用'
 }
 
-export function getCategoryGroups(customSubcategories: CustomSubcategory[] = []): CategoryGroup[] {
+function deletedCategoryKey(category: string, name: string) {
+  const pair = canonicalizeItemCategoryPair(category, name)
+  return `${pair.category}::${pair.subcategory}`
+}
+
+export function getCategoryGroups(
+  customSubcategories: CustomSubcategory[] = [],
+  deletedSubcategories: DeletedSubcategory[] = [],
+): CategoryGroup[] {
   const canonicalCustom = customSubcategories.map((item) => ({
     ...item,
     category: canonicalizeItemCategoryPair(item.category, item.name).category,
   }))
+  const deletedKeys = new Set(
+    deletedSubcategories
+      .filter((item) => item && typeof item.name === 'string' && typeof item.category === 'string')
+      .map((item) => deletedCategoryKey(item.category, item.name)),
+  )
   return categoryGroups.map((group) => {
     const customItems = canonicalCustom
       .filter((item) => item.category === group.name)
       .filter((item) => item.name.trim())
-
+      .filter((item) => !deletedKeys.has(deletedCategoryKey(group.name, item.name)))
+    const visibleBuiltIns = group.items.filter((item) => !deletedKeys.has(deletedCategoryKey(group.name, item.name)))
 
     return {
       name: group.name,
       // Built-in artwork is tied to its kind. Uncovered custom kinds use text,
       // while historical icon choices stay in settings for backup compatibility.
       items: [
-        ...group.items,
+        ...visibleBuiltIns,
         ...customItems
-          .filter((item) => !group.items.some((builtIn) => builtIn.name === item.name))
+          .filter((item) => !visibleBuiltIns.some((builtIn) => builtIn.name === item.name))
           .map((item) => ({ name: item.name, emoji: item.emoji })),
       ],
     }
   })
 }
 
-export function getSelectableCategoryGroups(customSubcategories: CustomSubcategory[] = []): CategoryGroup[] {
-  const groups = getCategoryGroups(customSubcategories)
+export function getSelectableCategoryGroups(
+  customSubcategories: CustomSubcategory[] = [],
+  deletedSubcategories: DeletedSubcategory[] = [],
+): CategoryGroup[] {
+  const groups = getCategoryGroups(customSubcategories, deletedSubcategories)
   return activeItemCategories.map((name) => {
     const group = groups.find((entry) => entry.name === name)!
     return {
@@ -608,6 +631,24 @@ export type BillingMode =
 export type BillingCycle = 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom'
 export type AiUsageTag = '对话' | '编程' | '图像视频' | '搜索研究' | 'API'
 
+/** How an item left use. `sold` keeps the sale price; the other two only stop the daily cost. */
+export type ItemEndReason = 'sold' | 'damaged' | 'retired'
+export type ItemStatus = 'in-use' | ItemEndReason
+
+export const itemStatusLabels: Record<ItemStatus, string> = {
+  'in-use': '使用中',
+  sold: '已卖出',
+  damaged: '已损坏',
+  retired: '已停用',
+}
+
+export function getItemStatus(asset: Pick<Asset, 'endReason' | 'soldDate'>): ItemStatus {
+  if (asset.endReason === 'sold' || asset.endReason === 'damaged' || asset.endReason === 'retired') {
+    return asset.endReason
+  }
+  return asset.soldDate ? 'sold' : 'in-use'
+}
+
 export interface Asset {
   id: string
   name: string
@@ -619,8 +660,11 @@ export interface Asset {
   purchaseDate: string
   /** Optional fields added in 1.3; older records normalize to empty strings. */
   purchasePlatform?: string
+  /** End date for sold, damaged and retired items. */
   soldDate?: string
   soldPriceCny?: number
+  /** Added in 1.5; missing values mean `sold` when a soldDate exists. */
+  endReason?: ItemEndReason
   event?: string
   photoDataUrl: string
   note: string
@@ -642,6 +686,8 @@ export interface Settings {
   theme: ThemeMode
   hasSeededDemoData: boolean
   customSubcategories: CustomSubcategory[]
+  /** Item kinds removed from the picker; existing records keep their values. */
+  deletedSubcategories?: DeletedSubcategory[]
   /** Event category names hidden from event pickers and moved into the archive shelf. */
   archivedEvents?: string[]
 }
@@ -657,6 +703,7 @@ export interface AssetFormValues {
   purchasePlatform: string
   soldDate: string
   soldPriceCny: string
+  endStatus: ItemStatus
   event: string
   photoDataUrl: string
   note: string

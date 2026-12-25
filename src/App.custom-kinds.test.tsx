@@ -117,6 +117,9 @@ describe('custom kinds with text badges', () => {
     expect(await within(form).findByRole('button', { name: '长板' })).toHaveClass('active')
     fireEvent.click(within(form).getByRole('button', { name: '保存' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑物品' })).not.toBeInTheDocument())
+    // Editing from the detail sheet returns to that detail sheet, not the home tab.
+    fireEvent.click(within(screen.getByRole('dialog', { name: '物品详情' })).getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '物品详情' })).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: '清单' }))
     for (const name of ['第一块滑板', '第二块滑板']) {
       expect(screen.getByRole('button', { name: new RegExp(name) }).querySelector('.custom-kind-glyph')).toHaveTextContent('长板')

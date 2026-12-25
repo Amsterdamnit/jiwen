@@ -4,10 +4,10 @@ import { CustomKindGlyph } from './category-icons'
 
 describe('custom kind text badges', () => {
   it.each([
-    ['  🛹滑 板车', '滑板'],
-    ['🎮 GPU', 'GP'],
-    ['e\u0301tui', 'ét'],
-    ['𠮷野家', '𠮷野'],
+    ['  🛹滑 板车', '滑板车'],
+    ['🎮 GPU', 'GPU'],
+    ['e\u0301tui', 'étu'],
+    ['𠮷野家', '𠮷野家'],
     ['  ✨🛹 ', '物'],
     ['', '物'],
   ])('displays a short text mark for %s', (name, expected) => {

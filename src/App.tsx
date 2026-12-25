@@ -61,7 +61,7 @@ import { isFutureLocalDate, toLocalDateKey } from './lib/date'
 import { createDemoAssets } from './lib/demo-data'
 import { downloadTextFile } from './lib/download'
 import { IosNative } from './lib/ios-native'
-import { normalizeArchivedEvents } from './lib/settings-defaults'
+import { normalizeArchivedEvents, normalizeDeletedSubcategories } from './lib/settings-defaults'
 import {
   defaultSettings,
   clearDemoAssets,
@@ -90,14 +90,17 @@ import {
   type ComputedService,
 } from './lib/service-utils'
 import {
+  categoryGroups,
   defaultCategory,
   defaultSubcategory,
   getCategoryGroups,
   getCategoryDisplayName,
+  getItemStatus,
   getSelectableCategoryGroups,
   getDefaultSubcategory,
   getSubcategoryDisplayName,
   getSubcategoryMeta,
+  itemStatusLabels,
   serviceCategories,
   type AiUsageTag,
   type Asset,
@@ -106,6 +109,7 @@ import {
   type Category,
   type CategoryItem,
   type CustomSubcategory,
+  type ItemStatus,
   type LedgerEntry,
   type RecordKind,
   type ServiceCategory,
@@ -161,6 +165,7 @@ const emptyForm: AssetFormValues = {
   purchasePlatform: '',
   soldDate: '',
   soldPriceCny: '',
+  endStatus: 'in-use',
   event: '',
   photoDataUrl: '',
   note: '',
@@ -175,6 +180,13 @@ const emptyForm: AssetFormValues = {
   usageTags: [],
   showMoreServiceFields: false,
 }
+
+const itemStatusOptions: Array<{ value: ItemStatus; label: string }> = [
+  { value: 'in-use', label: itemStatusLabels['in-use'] },
+  { value: 'sold', label: itemStatusLabels.sold },
+  { value: 'damaged', label: itemStatusLabels.damaged },
+  { value: 'retired', label: itemStatusLabels.retired },
+]
 
 function isRecurringBillingMode(mode: BillingMode | undefined) {
   return mode === 'monthly' || mode === 'yearly' || mode === 'subscription'
@@ -419,8 +431,8 @@ function App() {
     [assets, todayKey],
   )
   const activeCategoryGroups = useMemo(
-    () => getSelectableCategoryGroups(settings.customSubcategories),
-    [settings.customSubcategories],
+    () => getSelectableCategoryGroups(settings.customSubcategories, normalizeDeletedSubcategories(settings.deletedSubcategories)),
+    [settings.customSubcategories, settings.deletedSubcategories],
   )
   const summary = useMemo(
     () => summarizePortfolio(regularItemAssets, settings, todayKey),
@@ -513,7 +525,18 @@ function App() {
     const builtIn = getSubcategoryMeta(cleanName, [], category)
     if (builtIn.iconKey && builtIn.category !== category) return null
 
-    const activeGroup = getCategoryGroups(settings.customSubcategories).find((group) => group.name === category)
+    const deleted = normalizeDeletedSubcategories(settings.deletedSubcategories)
+    const rawBuiltIn = categoryGroups
+      .find((group) => group.name === category)
+      ?.items.some((item) => item.name === cleanName)
+    if (rawBuiltIn && previousName === undefined
+      && deleted.some((item) => item.category === category && item.name === cleanName)) {
+      // Re-adding a removed built-in kind brings the original artwork back.
+      const restored = deleted.filter((item) => !(item.category === category && item.name === cleanName))
+      return await updateSettings({ ...settings, deletedSubcategories: restored }) ? cleanName : null
+    }
+
+    const activeGroup = getCategoryGroups(settings.customSubcategories, deleted).find((group) => group.name === category)
     const existing = activeGroup?.items.find((item) => item.name !== previousName && (
       item.name === cleanName || getSubcategoryDisplayName(category, item.name, settings.customSubcategories) === cleanName
     ))
@@ -529,8 +552,9 @@ function App() {
       emoji: previous?.emoji ?? '📦',
       ...(previous?.iconKey ? { iconKey: previous.iconKey } : {}),
     }
-    const nextSettings = {
+    const nextSettings: Settings = {
       ...settings,
+      deletedSubcategories: deleted,
       customSubcategories: previous
         ? settings.customSubcategories.map((item) => item === previous ? nextItem : item)
         : [...settings.customSubcategories, nextItem],
@@ -549,6 +573,32 @@ function App() {
       }
     }
     return await updateSettings(nextSettings) ? nextItem.name : null
+  }
+
+  async function handleDeleteSubcategory(category: Category, name: string) {
+    const isBuiltIn = categoryGroups.some((group) => group.name === category
+      && group.items.some((item) => item.name === name))
+    const isCustom = settings.customSubcategories.some((item) => item.category === category && item.name === name)
+    if (!isBuiltIn && !isCustom) return false
+
+    const confirmed = await requestAppDialog({
+      title: `删除分类「${getSubcategoryDisplayName(category, name, settings.customSubcategories)}」？`,
+      message: '删除后不再出现在分类选项中，已有物品的分类不会改变，之后也可以重新添加。',
+      confirmLabel: '删除',
+      cancelLabel: '取消',
+      danger: true,
+    })
+    if (!confirmed) return false
+
+    const deleted = normalizeDeletedSubcategories(settings.deletedSubcategories)
+    const nextSettings: Settings = isBuiltIn
+      ? { ...settings, deletedSubcategories: normalizeDeletedSubcategories([...deleted, { category, name }]) }
+      : {
+        ...settings,
+        customSubcategories: settings.customSubcategories
+          .filter((item) => !(item.category === category && item.name === name)),
+      }
+    return await updateSettings(nextSettings)
   }
 
   function openCreateForm(
@@ -581,6 +631,7 @@ function App() {
       purchasePlatform: asset.purchasePlatform ?? '',
       soldDate: asset.soldDate ?? '',
       soldPriceCny: asset.soldPriceCny ? String(asset.soldPriceCny) : '',
+      endStatus: getItemStatus(asset),
       event: asset.event ?? '',
       photoDataUrl: asset.photoDataUrl,
       note: asset.note,
@@ -706,9 +757,6 @@ function App() {
         return
       }
       setAssets((current) => [nextService, ...current.filter((asset) => asset.id !== nextService.id)])
-      setSelectedId(null)
-      setHomeMode('service')
-      setActiveTab('home')
       resetFormImmediately()
       showAppToast(existing ? '已保存' : '已添加', 1700)
       return
@@ -718,7 +766,7 @@ function App() {
     const purchaseDate = formValues.purchaseDate
 
     if (purchaseDate && isFutureLocalDate(purchaseDate, todayKey)) {
-      setFormError('开始日期不能晚于今天')
+      setFormError('购买时间不能晚于今天')
       return
     }
 
@@ -729,16 +777,22 @@ function App() {
       }
 
       if (!purchaseDate) {
-        setFormError('开启计算时需要填写开始日期')
+        setFormError('开启计算时需要填写购买时间')
         return
       }
     }
 
-    const soldDate = formValues.soldDate
+    const endStatus = formValues.endStatus
+    const soldDate = endStatus === 'in-use' ? '' : formValues.soldDate
     const soldPriceText = formValues.soldPriceCny.trim()
-    const soldPriceCny = soldPriceText ? Number(soldPriceText) : 0
+    const soldPriceCny = endStatus === 'sold' && soldPriceText ? Number(soldPriceText) : 0
+    const endDateLabel = endStatus === 'sold' ? '卖出时间' : '结束时间'
 
-    if (soldPriceText && !Number.isFinite(soldPriceCny)) {
+    if (endStatus !== 'in-use' && !soldDate) {
+      setFormError(endStatus === 'sold' ? '已卖出时请选择卖出时间' : '请选择结束时间')
+      return
+    }
+    if (endStatus === 'sold' && soldPriceText && !Number.isFinite(soldPriceCny)) {
       setFormError('卖出价格必须是数字')
       return
     }
@@ -746,16 +800,12 @@ function App() {
       setFormError('卖出价格不能小于 0')
       return
     }
-    if (soldPriceText && !soldDate) {
-      setFormError('填写卖出价格时请同时填写卖出时间')
-      return
-    }
     if (soldDate && isFutureLocalDate(soldDate, todayKey)) {
-      setFormError('卖出时间不能晚于今天')
+      setFormError(`${endDateLabel}不能晚于今天`)
       return
     }
     if (soldDate && purchaseDate && soldDate < purchaseDate) {
-      setFormError('卖出时间不能早于开始日期')
+      setFormError(`${endDateLabel}不能早于购买时间`)
       return
     }
 
@@ -775,7 +825,8 @@ function App() {
       purchaseDate,
       purchasePlatform: formValues.purchasePlatform.trim(),
       soldDate,
-      soldPriceCny: soldDate ? soldPriceCny : 0,
+      soldPriceCny: endStatus === 'sold' && soldDate ? soldPriceCny : 0,
+      ...(endStatus === 'in-use' ? {} : { endReason: endStatus }),
       event: formValues.event.trim(),
       photoDataUrl: existing?.photoDataUrl ?? '',
       note: formValues.note.trim(),
@@ -801,9 +852,6 @@ function App() {
         archivedEvents: normalizeArchivedEvents(settings.archivedEvents).filter((name) => name !== savedEvent),
       })
     }
-    setSelectedId(null)
-    setHomeMode('item')
-    setActiveTab('home')
     resetFormImmediately()
     showAppToast(existing ? '已保存' : '已添加', 1700)
   }
@@ -1175,6 +1223,7 @@ function App() {
           onClose={closeForm}
           onSave={handleSaveAsset}
           onAddCustomSubcategory={handleAddCustomSubcategory}
+          onDeleteSubcategory={handleDeleteSubcategory}
           isClosing={closingLayer === 'form'}
         />
       )}
@@ -1723,11 +1772,14 @@ function EventGroupSection({
           onClick={() => setIsOpen((current) => !current)}
         >
           <span className="event-group-copy">
-            <strong className="user-copyable">{group.name}</strong>
-            <small>
-              {group.assets.length} 件 · 购入 {formatCny(group.summary.totalPurchase).replace(/\.00$/, '')}
-              {' · '}卖出 {formatCny(group.soldTotal).replace(/\.00$/, '')}
-              {' · '}日均 {formatDailyCny(group.summary.totalDailyCost)}
+            <span className="event-group-title">
+              <strong className="user-copyable">{group.name}</strong>
+              <em>{group.assets.length} 件</em>
+            </span>
+            <small className="event-group-stats">
+              <span>购入 {formatCny(group.summary.totalPurchase).replace(/\.00$/, '')}</span>
+              <span>卖出 {formatCny(group.soldTotal).replace(/\.00$/, '')}</span>
+              <span>日均 {formatDailyCny(group.summary.totalDailyCost)}</span>
             </small>
           </span>
           {isOpen ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
@@ -1914,6 +1966,7 @@ function AssetForm({
   onClose,
   onSave,
   onAddCustomSubcategory,
+  onDeleteSubcategory,
 }: {
   values: AssetFormValues
   todayKey: string
@@ -1927,6 +1980,7 @@ function AssetForm({
   onClose: () => void
   onSave: () => void
   onAddCustomSubcategory: (category: Category, name: string, previousName?: string) => Promise<Subcategory | null>
+  onDeleteSubcategory: (category: Category, name: string) => Promise<boolean>
 }) {
   const recordLabel = values.kind === 'service' ? '服务' : '物品'
 
@@ -1975,18 +2029,108 @@ function AssetForm({
                 />
               </label>
 
-              <div className="form-section">
-                <span>分类</span>
-                <CategoryPicker
-                  groups={categoryGroups}
-                  customSubcategories={customSubcategories}
-                  category={values.category}
-                  subcategory={values.subcategory}
-                  onChange={(nextCategory, nextSubcategory) =>
-                    onChange({ ...values, category: nextCategory, subcategory: nextSubcategory })
-                  }
-                  onAddCustomSubcategory={onAddCustomSubcategory}
+              <section className="value-panel">
+                <button
+                  className="value-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked={values.valueTrackingEnabled}
+                  onClick={() => onChange({ ...values, valueTrackingEnabled: !values.valueTrackingEnabled })}
+                >
+                  <span>
+                    <strong>计算日均成本</strong>
+                    <em>{values.valueTrackingEnabled ? '用购入金额和购买时间计算日均' : '保留购买时间，不参与成本统计'}</em>
+                  </span>
+                  <i />
+                </button>
+
+                <div className="value-fields open">
+                  <div className={values.valueTrackingEnabled ? 'field-grid' : 'field-grid single'}>
+                    {values.valueTrackingEnabled && (
+                      <label className="field">
+                        <span>购入金额</span>
+                        <input
+                          inputMode="decimal"
+                          placeholder="¥"
+                          value={values.purchasePriceCny}
+                          onChange={(event) => onChange({ ...values, purchasePriceCny: event.target.value })}
+                        />
+                      </label>
+                    )}
+                    <div className="field">
+                      <span>{values.valueTrackingEnabled ? '购买时间' : '购买时间（可选）'}</span>
+                      <ThemeDatePicker
+                        label="购买时间"
+                        max={todayKey}
+                        value={values.purchaseDate}
+                        onChange={(purchaseDate) => onChange({ ...values, purchaseDate })}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <label className="field">
+                <span>购入平台</span>
+                <input
+                  placeholder="例如 京东、淘宝、线下"
+                  value={values.purchasePlatform}
+                  onChange={(event) => onChange({ ...values, purchasePlatform: event.target.value })}
                 />
+              </label>
+
+              <div className="form-section end-status-field">
+                <span>物品状态</span>
+                <div className="status-chip-row" role="group" aria-label="物品状态">
+                  {itemStatusOptions.map((option) => {
+                    const active = values.endStatus === option.value
+                    return (
+                      <button
+                        key={option.value}
+                        className={active ? `status-chip ${option.value} active` : `status-chip ${option.value}`}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onChange({
+                          ...values,
+                          endStatus: option.value,
+                          soldDate: option.value === 'in-use' ? '' : values.soldDate,
+                          soldPriceCny: option.value === 'sold' ? values.soldPriceCny : '',
+                        })}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {values.endStatus !== 'in-use' && (
+                  <div className={values.endStatus === 'sold' ? 'field-grid end-fields' : 'field-grid end-fields single'}>
+                    <div className="field">
+                      <span>{values.endStatus === 'sold' ? '卖出时间' : '结束时间'}</span>
+                      <ThemeDatePicker
+                        label={values.endStatus === 'sold' ? '卖出时间' : '结束时间'}
+                        min={values.purchaseDate || undefined}
+                        max={todayKey}
+                        value={values.soldDate}
+                        onChange={(soldDate) => onChange({
+                          ...values,
+                          soldDate,
+                          soldPriceCny: values.endStatus === 'sold' ? values.soldPriceCny : '',
+                        })}
+                      />
+                    </div>
+                    {values.endStatus === 'sold' && (
+                      <label className="field">
+                        <span>卖出价格</span>
+                        <input
+                          inputMode="decimal"
+                          placeholder="¥"
+                          value={values.soldPriceCny}
+                          onChange={(event) => onChange({ ...values, soldPriceCny: event.target.value })}
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="form-section event-field">
@@ -2018,83 +2162,19 @@ function AssetForm({
                 )}
               </div>
 
-              <section className="value-panel">
-                <button
-                  className="value-toggle"
-                  type="button"
-                  role="switch"
-                  aria-checked={values.valueTrackingEnabled}
-                  onClick={() => onChange({ ...values, valueTrackingEnabled: !values.valueTrackingEnabled })}
-                >
-                  <span>
-                    <strong>计算日均成本</strong>
-                    <em>{values.valueTrackingEnabled ? '用购入金额和开始日期计算日均' : '保留开始日期，不参与成本统计'}</em>
-                  </span>
-                  <i />
-                </button>
-
-                <div className="value-fields open">
-                  <div className={values.valueTrackingEnabled ? 'field-grid' : 'field-grid single'}>
-                    {values.valueTrackingEnabled && (
-                      <label className="field">
-                        <span>购入金额</span>
-                        <input
-                          inputMode="decimal"
-                          placeholder="¥"
-                          value={values.purchasePriceCny}
-                          onChange={(event) => onChange({ ...values, purchasePriceCny: event.target.value })}
-                        />
-                      </label>
-                    )}
-                    <div className="field">
-                      <span>{values.valueTrackingEnabled ? '开始日期' : '开始日期（可选）'}</span>
-                      <ThemeDatePicker
-                        label="开始日期"
-                        max={todayKey}
-                        value={values.purchaseDate}
-                        onChange={(purchaseDate) => onChange({ ...values, purchaseDate })}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <label className="field">
-                <span>购入平台</span>
-                <input
-                  placeholder="例如 京东、淘宝、线下"
-                  value={values.purchasePlatform}
-                  onChange={(event) => onChange({ ...values, purchasePlatform: event.target.value })}
+              <div className="form-section">
+                <span>物品分类</span>
+                <CategoryPicker
+                  groups={categoryGroups}
+                  customSubcategories={customSubcategories}
+                  category={values.category}
+                  subcategory={values.subcategory}
+                  onChange={(nextCategory, nextSubcategory) =>
+                    onChange({ ...values, category: nextCategory, subcategory: nextSubcategory })
+                  }
+                  onAddCustomSubcategory={onAddCustomSubcategory}
+                  onDeleteSubcategory={onDeleteSubcategory}
                 />
-              </label>
-
-              <div className="form-section sold-field">
-                <span>卖出信息（可选，卖出后停止计算日均）</span>
-                <div className="field-grid">
-                  <div className="field">
-                    <span>卖出时间</span>
-                    <ThemeDatePicker
-                      label="卖出时间"
-                      min={values.purchaseDate || undefined}
-                      max={todayKey}
-                      value={values.soldDate}
-                      onChange={(soldDate) => onChange({
-                        ...values,
-                        soldDate,
-                        soldPriceCny: soldDate ? values.soldPriceCny : '',
-                      })}
-                    />
-                  </div>
-                  <label className="field">
-                    <span>卖出价格</span>
-                    <input
-                      inputMode="decimal"
-                      placeholder="¥"
-                      value={values.soldPriceCny}
-                      onChange={(event) => onChange({ ...values, soldPriceCny: event.target.value })}
-                    />
-                  </label>
-                </div>
               </div>
 
               <label className="field">
@@ -2411,6 +2491,10 @@ function AssetDetail({
   onEdit: () => void
   onDelete: () => void
 }) {
+  const status = getItemStatus(asset)
+  const isEnded = status !== 'in-use'
+  const endDateLabel = status === 'sold' ? '卖出时间' : status === 'damaged' ? '损坏时间' : '停用时间'
+
   return (
     <div className={isClosing ? 'sheet-backdrop closing' : 'sheet-backdrop'} role="dialog" aria-modal="true" aria-label="物品详情">
       <div className="sheet detail-sheet">
@@ -2424,9 +2508,12 @@ function AssetDetail({
         <div className="detail-hero">
           <CategoryEmblem category={asset.category} subcategory={asset.subcategory} customSubcategories={customSubcategories} size="detail" />
           <div className="detail-hero-copy">
-            <span>{getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}</span>
+            <div className="detail-hero-tags">
+              <span>{getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}</span>
+              <span className={`item-status-badge ${status}`}>{itemStatusLabels[status]}</span>
+            </div>
             <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}</strong>
-            <em>{formatHeldText(asset)}{asset.soldDate ? ' · 已卖出' : ''}</em>
+            <em>{formatHeldText(asset)}</em>
           </div>
         </div>
 
@@ -2434,15 +2521,15 @@ function AssetDetail({
           <DetailRow label="分类" value={`${getCategoryDisplayName(asset.category)} / ${getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}`} />
           {asset.event && <DetailRow label="事件分类" value={asset.event} copyable />}
           <DetailRow label="日均计算" value={asset.valueTrackingEnabled ? '开启' : '关闭'} />
-          {asset.purchaseDate && <DetailRow label="开始日期" value={asset.purchaseDate} copyable />}
+          {asset.purchaseDate && <DetailRow label="购买时间" value={asset.purchaseDate} copyable />}
           {asset.valueTrackingEnabled && (
             <>
               <DetailRow label="购入金额" value={formatCny(asset.purchasePriceCny)} copyable />
             </>
           )}
           {asset.purchasePlatform && <DetailRow label="购入平台" value={asset.purchasePlatform} copyable />}
-          {asset.soldDate && <DetailRow label="卖出时间" value={asset.soldDate} copyable />}
-          {(asset.soldDate || (asset.soldPriceCny ?? 0) > 0) && (
+          {isEnded && asset.soldDate && <DetailRow label={endDateLabel} value={asset.soldDate} copyable />}
+          {status === 'sold' && (asset.soldDate || (asset.soldPriceCny ?? 0) > 0) && (
             <DetailRow label="卖出价格" value={formatCny(asset.soldPriceCny ?? 0)} copyable />
           )}
         </div>
@@ -2559,6 +2646,8 @@ function AssetCard({
   customSubcategories: CustomSubcategory[]
   onOpen: (id: string) => void
 }) {
+  const status = getItemStatus(asset)
+
   return (
     <button className="asset-card" type="button" onClick={() => onOpen(asset.id)}>
       <CategoryEmblem category={asset.category} subcategory={asset.subcategory} customSubcategories={customSubcategories} />
@@ -2568,10 +2657,13 @@ function AssetCard({
           <p>
             {getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}
             {' · '}{asset.valueTrackingEnabled ? formatCny(asset.purchasePriceCny) : '仅收藏'}
-            {' · '}{formatHeldText(asset)}{asset.soldDate ? ' · 已卖出' : ''}
+            {' · '}{formatHeldText(asset)}
           </p>
         </div>
-        <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}</strong>
+        <div className="asset-card-aside">
+          <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}</strong>
+          <span className={`item-status-badge ${status}`}>{itemStatusLabels[status]}</span>
+        </div>
       </div>
       <ChevronRight size={14} aria-hidden="true" />
     </button>
@@ -2756,6 +2848,7 @@ function CategoryPicker({
   subcategory,
   onChange,
   onAddCustomSubcategory,
+  onDeleteSubcategory,
 }: {
   groups: ReturnType<typeof getCategoryGroups>
   customSubcategories: CustomSubcategory[]
@@ -2763,10 +2856,12 @@ function CategoryPicker({
   subcategory: Subcategory
   onChange: (category: Category, subcategory: Subcategory) => void
   onAddCustomSubcategory: (category: Category, name: string, previousName?: string) => Promise<Subcategory | null>
+  onDeleteSubcategory: (category: Category, name: string) => Promise<boolean>
 }) {
   const [isAdding, setIsAdding] = useState(false)
   const [editingCustomName, setEditingCustomName] = useState<string | undefined>()
   const [isSavingCustom, setIsSavingCustom] = useState(false)
+  const [isDeletingCustom, setIsDeletingCustom] = useState(false)
   const savingCustomRef = useRef(false)
   const [customName, setCustomName] = useState('')
   const [customError, setCustomError] = useState('')
@@ -2896,6 +2991,21 @@ function CategoryPicker({
     }
   }
 
+  async function handleDeleteCustom() {
+    if (isDeletingCustom || isSavingCustom) return
+    const deletingName = subcategory
+    setIsDeletingCustom(true)
+    try {
+      const deleted = await onDeleteSubcategory(activeGroup.name, deletingName)
+      if (!deleted) return
+      const remaining = activeGroup.items.filter((item) => item.name !== deletingName)
+      if (remaining[0]) onChange(activeGroup.name, remaining[0].name)
+      resetCustomForm()
+    } finally {
+      setIsDeletingCustom(false)
+    }
+  }
+
   return (
     <div className="category-picker" aria-label="选择分类">
       <div className="primary-tabs">
@@ -2908,7 +3018,7 @@ function CategoryPicker({
             onClick={() => {
               resetCustomForm()
               setSelectionSuppressed(false)
-              onChange(group.name, getDefaultSubcategory(group.name))
+              onChange(group.name, group.items[0]?.name ?? getDefaultSubcategory(group.name))
             }}
           >
             {getCategoryDisplayName(group.name)}
@@ -2932,7 +3042,7 @@ function CategoryPicker({
                 key={entry.item.name}
                 className={!isAdding && !selectionSuppressed && entry.item.name === subcategory ? 'category-option active' : 'category-option'}
                 type="button"
-                disabled={isSavingCustom}
+                disabled={isSavingCustom || isDeletingCustom}
                 onClick={() => {
                   resetCustomForm()
                   setSelectionSuppressed(false)
@@ -2940,7 +3050,7 @@ function CategoryPicker({
                 }}
               >
                 <span className="emoji-emblem small">
-                  <CategoryIcon visual={entry.item} />
+                  <CategoryIcon visual={entry.item} variant="picker" />
                 </span>
                 <span>{getSubcategoryDisplayName(activeGroup.name, entry.item.name, customSubcategories)}
                   {customSubcategories.some((item) => item.category === activeGroup.name && item.name === entry.item.name)
@@ -2968,7 +3078,7 @@ function CategoryPicker({
                 }}
               >
                 <span className="emoji-emblem small">
-                  <Plus size={18} />
+                  <Plus size={16} />
                 </span>
                 <span>自定义</span>
               </button>
@@ -2990,19 +3100,32 @@ function CategoryPicker({
           ))}
         </div>
       )}
-      {selectedCustom && !isAdding && !selectionSuppressed && (
-        <button
-          type="button"
-          className="edit-custom-category"
-          onClick={() => {
-            setEditingCustomName(selectedCustom.name)
-            setCustomName(selectedCustom.name)
-            setCustomError('')
-            setIsAdding(true)
-          }}
-        >
-          <Edit3 size={14} /> 编辑种类
-        </button>
+      {!isAdding && !selectionSuppressed && (
+        <div className="category-kind-actions">
+          {selectedCustom && (
+            <button
+              type="button"
+              className="edit-custom-category"
+              disabled={isDeletingCustom}
+              onClick={() => {
+                setEditingCustomName(selectedCustom.name)
+                setCustomName(selectedCustom.name)
+                setCustomError('')
+                setIsAdding(true)
+              }}
+            >
+              <Edit3 size={14} /> 编辑种类
+            </button>
+          )}
+          <button
+            type="button"
+            className="delete-custom-category"
+            disabled={isSavingCustom || isDeletingCustom}
+            onClick={() => void handleDeleteCustom()}
+          >
+            <Trash2 size={14} /> 删除种类
+          </button>
+        </div>
       )}
       {isAdding && (
         <div className="custom-category-panel" role="group" aria-label={editingCustomName ? '编辑自定义种类' : '新增自定义种类'}>
@@ -3066,7 +3189,7 @@ function CategoryIcon({
   variant = 'compact',
 }: {
   visual: Pick<CategoryItem, 'name' | 'iconKey'>
-  variant?: 'compact' | 'detail'
+  variant?: 'compact' | 'detail' | 'picker'
 }) {
   if (visual.iconKey) {
     return <ItemCategoryGlyph iconKey={visual.iconKey} variant={variant} />

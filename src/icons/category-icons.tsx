@@ -13,11 +13,12 @@ type CatalogGlyphProps = {
   className?: string
 }
 
-export type CategoryGlyphVariant = 'compact' | 'detail'
+export type CategoryGlyphVariant = 'compact' | 'detail' | 'picker'
 
 const categoryGlyphSizes: Record<CategoryGlyphVariant, number> = {
   compact: 28,
   detail: 42,
+  picker: 20,
 }
 
 const itemOpticalScales: Partial<Record<CategoryIconKey, number>> = {
@@ -93,12 +94,14 @@ export function CustomKindGlyph({
   name: string
   variant?: CategoryGlyphVariant
 }) {
-  const text = (name.normalize('NFC').match(/[\p{L}\p{N}]/gu) ?? []).slice(0, 2).join('') || '物'
+  const text = (name.normalize('NFC').match(/[\p{L}\p{N}]/gu) ?? []).slice(0, 3).join('') || '物'
+  const characterCount = Array.from(text).length
   const style = { '--custom-glyph-size': `${categoryGlyphSizes[variant]}px` } as CSSProperties
+  const lengthClass = characterCount === 1 ? ' single-character' : characterCount >= 3 ? ' three-character' : ''
 
   return (
     <span
-      className={`custom-kind-glyph${Array.from(text).length === 1 ? ' single-character' : ''}`}
+      className={`custom-kind-glyph${lengthClass}`}
       style={style}
       aria-hidden="true"
     >

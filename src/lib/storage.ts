@@ -10,7 +10,7 @@ import {
 import { normalizeAsset } from './asset-normalization'
 import { normalizeCustomSubcategories } from './custom-subcategories'
 import { normalizeLedgerEntries, normalizeLedgerEntry } from './ledger'
-import { defaultSettings, normalizeArchivedEvents } from './settings-defaults'
+import { defaultSettings, normalizeArchivedEvents, normalizeDeletedSubcategories } from './settings-defaults'
 
 const dbName = 'jiwen-db'
 const dbVersion = 2
@@ -195,6 +195,7 @@ function normalizeSettings(settings?: Partial<Settings>): Settings {
     ...defaultSettings,
     ...settings,
     customSubcategories: normalizeCustomSubcategories(settings?.customSubcategories),
+    deletedSubcategories: normalizeDeletedSubcategories(settings?.deletedSubcategories),
     archivedEvents: normalizeArchivedEvents(settings?.archivedEvents),
   }
 }

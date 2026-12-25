@@ -40,6 +40,15 @@ describe('daily cost calculations', () => {
     expect(computeAsset(sold, settings, '2026-01-10').soldPriceCny).toBe(400)
   })
 
+  it('also freezes daily cost for damaged and retired items without a sale price', () => {
+    const damaged = { ...asset, endReason: 'damaged' as const, soldDate: '2026-01-05' }
+    const retired = { ...asset, endReason: 'retired' as const, soldDate: '2026-01-05' }
+
+    expect(computeAsset(damaged, settings, '2026-03-01')).toMatchObject({ daysHeld: 5, dailyCost: 200 })
+    expect(computeAsset(damaged, settings, '2026-03-01').soldPriceCny).toBeUndefined()
+    expect(computeAsset(retired, settings, '2026-03-01')).toMatchObject({ daysHeld: 5, dailyCost: 200 })
+  })
+
   it('groups event-tagged items with separate totals and excludes them from other groups', () => {
     const normal = { ...asset, id: 'normal' }
     const gameA = { ...asset, id: 'game-a', event: '游戏消费', purchasePriceCny: 500 }
