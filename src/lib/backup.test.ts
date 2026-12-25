@@ -86,6 +86,14 @@ describe('backup helpers', () => {
     expect(buildCsv([detailed])).toContain('"京东","2026-06-01","4500","游戏消费"')
   })
 
+  it('round-trips items shared between an event and the main list', () => {
+    const shared: Asset = { ...asset, event: '摄影', alsoInMainList: true }
+    const parsed = parseBackup(JSON.parse(JSON.stringify(createBackup([shared], settings))))
+
+    expect(parsed.assets[0]).toMatchObject({ event: '摄影', alsoInMainList: true })
+    expect(buildCsv([shared])).toContain('"摄影","使用中","是"')
+  })
+
   it('round-trips archived event names and rejects malformed ones', () => {
     const archived = { ...settings, archivedEvents: [' 摄影 ', '租房', '', '摄影'] }
     const parsed = parseBackup(JSON.parse(JSON.stringify(createBackup([asset], archived))))
@@ -125,6 +133,7 @@ describe('backup helpers', () => {
     { assets: [{ ...asset, soldPriceCny: -1 }] },
     { assets: [{ ...asset, soldDate: '2026-13-01' }] },
     { assets: [{ ...asset, event: 123 }] },
+    { assets: [{ ...asset, alsoInMainList: 'yes' }] },
     { assets: [{ ...asset, endReason: 'lost' }] },
     { assets: [asset, asset] },
     { assets: [asset], settings: { customSubcategories: [null] } },

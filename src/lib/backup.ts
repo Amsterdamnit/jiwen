@@ -53,7 +53,7 @@ export function parseBackup(raw: unknown) {
     if (asset.kind !== undefined && asset.kind !== 'item' && asset.kind !== 'service') {
       throw new Error(`${label}的类型不受支持，未导入任何数据`)
     }
-    for (const field of ['valueTrackingEnabled', 'autoRenew'] as const) {
+    for (const field of ['valueTrackingEnabled', 'autoRenew', 'alsoInMainList'] as const) {
       if (asset[field] !== undefined && typeof asset[field] !== 'boolean') {
         throw new Error(`${label}的设置无效，未导入任何数据`)
       }
@@ -202,6 +202,7 @@ export function buildCsv(assets: Asset[]) {
     '卖出价格',
     '事件分类',
     '状态',
+    '同时显示在主清单',
   ]
   const rows = assets.map((asset) => [
     asset.kind === 'service' ? '服务' : '物品',
@@ -222,6 +223,7 @@ export function buildCsv(assets: Asset[]) {
     asset.kind === 'service' ? '' : asset.soldPriceCny ? String(asset.soldPriceCny) : '',
     asset.kind === 'service' ? '' : asset.event ?? '',
     asset.kind === 'service' ? '' : itemStatusLabels[getItemStatus(asset)],
+    asset.kind === 'service' || !asset.alsoInMainList ? '' : '是',
   ])
 
   return `\uFEFF${[header, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\n')}`

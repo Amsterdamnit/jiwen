@@ -3,6 +3,20 @@ import type { ComputedAsset } from './calculations'
 
 export type SortKey = 'daily-desc' | 'daily-asc' | 'date-desc' | 'price-desc' | 'price-asc' | 'name-asc'
 
+/**
+ * Items normally live either in the main list or inside one event. Setting
+ * `alsoInMainList` on an event item lets it appear in both places while the
+ * summary still counts each record once.
+ */
+export function belongsToMainList(asset: Pick<Asset, 'kind' | 'event' | 'alsoInMainList'>) {
+  if (asset.kind === 'service') return false
+  return !asset.event?.trim() || asset.alsoInMainList === true
+}
+
+export function isSharedEventItem(asset: Pick<Asset, 'event' | 'alsoInMainList'>) {
+  return Boolean(asset.event?.trim() && asset.alsoInMainList)
+}
+
 export function filterAssets(assets: Asset[], search: string, category: string) {
   const keyword = search.trim().toLowerCase()
 

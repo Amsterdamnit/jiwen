@@ -45,7 +45,13 @@ import { ThemeDatePicker } from './components/ThemeDatePicker'
 import { CustomKindGlyph, ItemCategoryGlyph, ServiceCategoryGlyph } from './icons/category-icons'
 import { InsightBulbIcon } from './icons/insight-bulb-icon'
 import { createAssetId } from './lib/asset-id'
-import { filterAssets, sortComputedAssets, type SortKey } from './lib/asset-utils'
+import {
+  belongsToMainList,
+  filterAssets,
+  isSharedEventItem,
+  sortComputedAssets,
+  type SortKey,
+} from './lib/asset-utils'
 import { buildCsv, createBackup, parseBackup } from './lib/backup'
 import {
   computeAsset,
@@ -167,6 +173,7 @@ const emptyForm: AssetFormValues = {
   soldPriceCny: '',
   endStatus: 'in-use',
   event: '',
+  alsoInMainList: false,
   photoDataUrl: '',
   note: '',
   serviceCategory: '其他',
@@ -394,11 +401,11 @@ function App() {
     [assets, settings, todayKey],
   )
   const regularItemAssets = useMemo(
-    () => assets.filter((asset) => asset.kind !== 'service' && !asset.event?.trim()),
+    () => assets.filter(belongsToMainList),
     [assets],
   )
   const computedAssets = useMemo(
-    () => allComputedItems.filter((asset) => !asset.event?.trim()),
+    () => allComputedItems.filter(belongsToMainList),
     [allComputedItems],
   )
   const archivedEventNames = useMemo(
@@ -636,6 +643,7 @@ function App() {
       soldPriceCny: asset.soldPriceCny ? String(asset.soldPriceCny) : '',
       endStatus: getItemStatus(asset),
       event: asset.event ?? '',
+      alsoInMainList: Boolean(asset.event?.trim() && asset.alsoInMainList),
       photoDataUrl: asset.photoDataUrl,
       note: asset.note,
       serviceCategory: asset.serviceCategory ?? '其他',
@@ -837,6 +845,7 @@ function App() {
       soldPriceCny: endStatus === 'sold' && soldDate ? soldPriceCny : 0,
       ...(endStatus === 'in-use' ? {} : { endReason: endStatus }),
       event: formValues.event.trim(),
+      ...(formValues.event.trim() && formValues.alsoInMainList ? { alsoInMainList: true } : {}),
       photoDataUrl: existing?.photoDataUrl ?? '',
       note: formValues.note.trim(),
       createdAt: existing?.createdAt ?? now,
@@ -1710,7 +1719,7 @@ function RecordsView({
         <section className="event-groups" aria-label="事件分类">
           <div className="event-groups-heading">
             <h2>事件分类</h2>
-            <span>单独计算，不计入总清单</span>
+            <span>单独统计，同时在主清单的物品计入总览但不重复</span>
           </div>
           {eventGroups.map((group) => (
             <EventGroupSection
@@ -1808,6 +1817,7 @@ function EventGroupSection({
               key={asset.id}
               asset={asset}
               customSubcategories={customSubcategories}
+              location="event"
               onOpen={onOpenAsset}
             />
           ))}
@@ -2147,7 +2157,11 @@ function AssetForm({
                   <input
                     aria-label="事件分类"
                     value={values.event}
-                    onChange={(event) => onChange({ ...values, event: event.target.value })}
+                    onChange={(event) => onChange({
+                      ...values,
+                      event: event.target.value,
+                      ...(event.target.value.trim() ? {} : { alsoInMainList: false }),
+                    })}
                   />
                 </label>
                 {eventNames.length > 0 && (
@@ -2160,12 +2174,34 @@ function AssetForm({
                           className={active ? 'event-chip active' : 'event-chip'}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => onChange({ ...values, event: active ? '' : name })}
+                          onClick={() => onChange({
+                            ...values,
+                            event: active ? '' : name,
+                            ...(active ? { alsoInMainList: false } : {}),
+                          })}
                         >
                           {name}
                         </button>
                       )
                     })}
+                  </div>
+                )}
+                {values.event.trim() && (
+                  <div className="value-panel shared-panel">
+                    <button
+                      className="value-toggle"
+                      type="button"
+                      role="switch"
+                      aria-label="同时显示在主清单"
+                      aria-checked={values.alsoInMainList}
+                      onClick={() => onChange({ ...values, alsoInMainList: !values.alsoInMainList })}
+                    >
+                      <span>
+                        <strong>同时显示在主清单</strong>
+                        <em>{values.alsoInMainList ? '事件内和总览清单都显示，统计只计一次' : '只在事件分组内显示'}</em>
+                      </span>
+                      <i />
+                    </button>
                   </div>
                 )}
               </div>
@@ -2531,6 +2567,9 @@ function AssetDetail({
         <div className="detail-list">
           <DetailRow label="分类" value={`${getCategoryDisplayName(asset.category)} / ${getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}`} />
           {asset.event && <DetailRow label="事件分类" value={asset.event} copyable />}
+          {asset.event && asset.alsoInMainList && (
+            <DetailRow label="主清单显示" value="同时显示（总览只计一次）" />
+          )}
           <DetailRow label="日均计算" value={asset.valueTrackingEnabled ? '开启' : '关闭'} />
           {asset.purchaseDate && <DetailRow label="购买时间" value={asset.purchaseDate} copyable />}
           {(asset.valueTrackingEnabled || asset.purchasePriceCny > 0) && (
@@ -2655,10 +2694,12 @@ function ServiceDetail({
 function AssetCard({
   asset,
   customSubcategories,
+  location = 'main',
   onOpen,
 }: {
   asset: ComputedAsset
   customSubcategories: CustomSubcategory[]
+  location?: 'main' | 'event'
   onOpen: (id: string) => void
 }) {
   const status = getItemStatus(asset)
@@ -2667,6 +2708,9 @@ function AssetCard({
     getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories),
     ...(showPurchaseValue ? [formatCny(asset.purchasePriceCny)] : []),
     formatHeldText(asset),
+    ...(isSharedEventItem(asset)
+      ? [location === 'event' ? '也在主清单' : `事件 · ${asset.event?.trim()}`]
+      : []),
   ]
 
   return (

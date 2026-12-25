@@ -129,8 +129,9 @@ export function formatAssetDailyCost(asset: Pick<ComputedAsset, 'dailyCost'>) {
 }
 
 /**
- * Event-tagged items are tracked apart from the main collection. Each event
- * gets its own totals so it never inflates the overall summary or list.
+ * Event-tagged items are tracked per event apart from the main collection.
+ * An item marked `alsoInMainList` appears in both, but each list still counts
+ * the underlying record only once.
  */
 export function groupAssetsByEvent(
   assets: Asset[],

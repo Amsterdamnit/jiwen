@@ -668,6 +668,9 @@ export interface Asset {
   /** Added in 1.5; missing values mean `sold` when a soldDate exists. */
   endReason?: ItemEndReason
   event?: string
+  /** Event-tagged item that also appears in the overview and main list; the
+   * overview still counts it only once. */
+  alsoInMainList?: boolean
   photoDataUrl: string
   note: string
   serviceCategory?: ServiceCategory
@@ -707,6 +710,7 @@ export interface AssetFormValues {
   soldPriceCny: string
   endStatus: ItemStatus
   event: string
+  alsoInMainList: boolean
   photoDataUrl: string
   note: string
   serviceCategory: ServiceCategory

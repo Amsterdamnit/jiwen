@@ -1999,6 +1999,14 @@
   border-color: var(--accent);
 }
 
+.shared-panel {
+  margin-bottom: 0;
+}
+
+.shared-panel .value-toggle {
+  min-height: 52px;
+}
+
 .sold-field .field {
   margin-bottom: 0;
 }

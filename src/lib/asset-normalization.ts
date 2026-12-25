@@ -84,6 +84,7 @@ export function normalizeAsset(asset: Partial<Asset>): Asset {
       : 0,
     ...(endReason ? { endReason } : {}),
     event: String(asset.event || '').trim(),
+    ...(asset.alsoInMainList === true ? { alsoInMainList: true } : {}),
     photoDataUrl: String(asset.photoDataUrl || ''),
     note: String(asset.note || ''),
     serviceCategory: normalizeServiceCategory(asset.serviceCategory),
