@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeAsset, formatCny, groupAssetsByEvent, summarizePortfolio } from './calculations'
-import type { Asset, Settings } from '../types'
+import { getItemStatus, type Asset, type Settings } from '../types'
 
 const settings: Settings = { dailyCostMode: 'inclusive', theme: 'system', hasSeededDemoData: true, customSubcategories: [] }
 const asset: Asset = {
@@ -74,5 +74,31 @@ describe('daily cost calculations', () => {
 
     expect(group.summary.totalPurchase).toBe(1500)
     expect(group.soldTotal).toBe(600)
+  })
+
+  it('treats a recorded sale amount without a sale date as sold', () => {
+    const soldWithoutDate = { ...asset, id: 'sold-no-date', event: '考研书籍', soldDate: '', soldPriceCny: 20 }
+
+    const [group] = groupAssetsByEvent([soldWithoutDate], settings, '2026-01-10')
+
+    expect(getItemStatus(soldWithoutDate)).toBe('sold')
+    expect(group.assets[0].soldPriceCny).toBe(20)
+    expect(group.soldTotal).toBe(20)
+  })
+
+  it('counts recorded purchase amounts when daily cost tracking is off', () => {
+    const recordOnly = {
+      ...asset,
+      id: 'record-only',
+      valueTrackingEnabled: false,
+      purchasePriceCny: 600,
+    }
+    const summary = summarizePortfolio([asset, recordOnly], settings, '2026-01-10')
+
+    expect(summary.totalPurchase).toBe(1600)
+    expect(summary.recentYearPurchase).toBe(1600)
+    expect(summary.totalDailyCost).toBe(100)
+    expect(summary.valueTrackedCount).toBe(1)
+    expect(computeAsset(recordOnly, settings, '2026-01-10').dailyCost).toBeNull()
   })
 })

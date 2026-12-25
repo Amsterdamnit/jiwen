@@ -3020,6 +3020,13 @@
 
 .detail-sheet {
   gap: 10px;
+  overflow-y: auto;
+}
+
+/* Let the sheet scroll instead of compressing the detail rows when fields and
+   the note make the content taller than the screen. */
+.detail-sheet > * {
+  flex: none;
 }
 
 .detail-hero {

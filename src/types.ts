@@ -642,11 +642,13 @@ export const itemStatusLabels: Record<ItemStatus, string> = {
   retired: '已停用',
 }
 
-export function getItemStatus(asset: Pick<Asset, 'endReason' | 'soldDate'>): ItemStatus {
+export function getItemStatus(asset: Pick<Asset, 'endReason' | 'soldDate' | 'soldPriceCny'>): ItemStatus {
   if (asset.endReason === 'sold' || asset.endReason === 'damaged' || asset.endReason === 'retired') {
     return asset.endReason
   }
-  return asset.soldDate ? 'sold' : 'in-use'
+  // A recorded sale amount also means the item has left use, even when the
+  // original spreadsheet forgot to include a sale date.
+  return asset.soldDate || (asset.soldPriceCny ?? 0) > 0 ? 'sold' : 'in-use'
 }
 
 export interface Asset {

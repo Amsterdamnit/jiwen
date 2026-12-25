@@ -194,4 +194,76 @@ describe('item status, form order and category management', () => {
     await waitFor(() => expect(within(form).queryByRole('button', { name: '滑板车' })).not.toBeInTheDocument())
     expect((await loadSettings()).customSubcategories).toEqual([])
   })
+
+  it('hides the item save button while the custom category panel is open', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByTitle('新增物品'))
+    const form = await screen.findByRole('dialog', { name: '新增物品' })
+    expect(within(form).getByRole('button', { name: '保存' })).toBeInTheDocument()
+
+    fireEvent.click(within(form).getByRole('button', { name: '自定义' }))
+    expect(within(form).queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
+    const panel = within(form).getByRole('group', { name: '新增自定义种类' })
+    fireEvent.click(within(panel).getByRole('button', { name: '取消' }))
+    expect(within(form).getByRole('button', { name: '保存' })).toBeInTheDocument()
+
+    fireEvent.click(within(form).getByRole('button', { name: '运动' }))
+    fireEvent.click(within(form).getByRole('button', { name: '自定义' }))
+    let customPanel = within(form).getByRole('group', { name: '新增自定义种类' })
+    fireEvent.change(within(customPanel).getByRole('textbox', { name: '种类名称' }), { target: { value: '滑板车' } })
+    fireEvent.click(within(customPanel).getByRole('button', { name: '添加种类' }))
+    await waitFor(() => expect(within(form).getByRole('button', { name: '滑板车' })).toHaveClass('active'))
+    fireEvent.click(within(form).getByRole('button', { name: '编辑种类' }))
+    customPanel = within(form).getByRole('group', { name: '编辑自定义种类' })
+    expect(within(form).queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
+    fireEvent.click(within(customPanel).getByRole('button', { name: '取消' }))
+    expect(within(form).getByRole('button', { name: '保存' })).toBeInTheDocument()
+  })
+
+  it('accepts a purchase amount with daily cost off and labels the item as recorded', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByTitle('新增物品'))
+    const form = await screen.findByRole('dialog', { name: '新增物品' })
+    fireEvent.click(within(form).getByRole('switch', { name: /计算日均成本/ }))
+    expect(within(form).getByLabelText('购入金额')).toBeInTheDocument()
+    fireEvent.change(within(form).getByPlaceholderText('例如工作电脑、通勤耳机'), { target: { value: '旧书' } })
+    fireEvent.change(within(form).getByLabelText('购入金额'), { target: { value: '88' } })
+    fireEvent.click(within(form).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新增物品' })).not.toBeInTheDocument())
+
+    const saved = (await loadAssets()).find((asset) => asset.name === '旧书')
+    expect(saved).toMatchObject({ valueTrackingEnabled: false, purchasePriceCny: 88 })
+    const card = screen.getByRole('button', { name: /旧书/ })
+    expect(card).toHaveTextContent('¥88.00')
+    expect(card.querySelector('.asset-card-aside strong')).toHaveTextContent('仅记录')
+    expect(screen.queryByText('仅收藏')).not.toBeInTheDocument()
+  })
+
+  it('shows a sold record with sale price but missing sale date as sold', async () => {
+    await replaceAllData([buildItem({
+      name: '数二 历年真题',
+      category: '文娱',
+      subcategory: '图书',
+      event: '考研书籍',
+      valueTrackingEnabled: false,
+      purchasePriceCny: 43,
+      purchaseDate: '',
+      soldPriceCny: 20,
+      soldDate: '',
+    })], { ...defaultSettings, hasSeededDemoData: true })
+    await renderApp()
+
+    const groupToggle = screen.getByRole('button', { name: /考研书籍/ })
+    expect(groupToggle).toHaveTextContent('卖出 ¥20')
+    fireEvent.click(groupToggle)
+    const card = screen.getByRole('button', { name: /数二 历年真题/ })
+    expect(card.querySelector('.item-status-badge')).toHaveTextContent('已卖出')
+    expect(card).toHaveTextContent('¥43.00')
+
+    fireEvent.click(card)
+    const detail = screen.getByRole('dialog', { name: '物品详情' })
+    expect(within(detail).getByText('卖出时间').closest('.detail-row')).toHaveTextContent('未记录')
+    expect(within(detail).getByText('卖出价格').closest('.detail-row')).toHaveTextContent('¥20.00')
+    expect(within(detail).getByText('购入金额').closest('.detail-row')).toHaveTextContent('¥43.00')
+  })
 })

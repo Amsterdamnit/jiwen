@@ -9,7 +9,10 @@ vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: native.platform } 
 vi.mock('./ios-native', () => ({ IosNative: { saveTextFile: native.saveTextFile } }))
 
 type ExportWindow = Window & {
-  JiwenFileExport?: { saveTextFile: (filename: string, text: string, type: string) => void }
+  JiwenFileExport?: {
+    saveTextFile?: (filename: string, text: string, type: string) => void
+    shareTextFile?: (filename: string, text: string, type: string) => void
+  }
 }
 
 const createObjectURL = vi.fn<(object: Blob | MediaSource) => string>(() => 'blob:jiwen-test')
@@ -67,6 +70,20 @@ describe('platform file export', () => {
     await expect(downloadTextFile('清单.csv', '中文数据', 'text/csv;charset=utf-8')).resolves.toBe('started')
     expect(saveTextFile).toHaveBeenCalledExactlyOnceWith('清单.csv', '中文数据', 'text/csv;charset=utf-8')
     expect(native.saveTextFile).not.toHaveBeenCalled()
+    expect(createObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the Android share sheet when the direct save bridge throws', async () => {
+    native.platform.mockReturnValue('android')
+    const saveTextFile = vi.fn(() => {
+      throw new Error('bridge unavailable')
+    })
+    const shareTextFile = vi.fn()
+    ;(window as ExportWindow).JiwenFileExport = { saveTextFile, shareTextFile }
+
+    await expect(downloadTextFile('备份.json', '{"名称":"旧书"}', 'application/json')).resolves.toBe('started')
+    expect(saveTextFile).toHaveBeenCalledOnce()
+    expect(shareTextFile).toHaveBeenCalledExactlyOnceWith('备份.json', '{"名称":"旧书"}', 'application/json')
     expect(createObjectURL).not.toHaveBeenCalled()
   })
 

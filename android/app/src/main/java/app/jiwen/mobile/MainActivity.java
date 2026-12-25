@@ -3,11 +3,15 @@ package app.jiwen.mobile;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -16,11 +20,15 @@ import android.webkit.JavascriptInterface;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 import org.json.JSONObject;
 
+import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
@@ -32,6 +40,7 @@ public class MainActivity extends BridgeActivity {
 
     private FrameLayout nativeSplashView;
     private boolean nativeSplashHidden = false;
+    private boolean jsBridgesAttached = false;
     private static final int CREATE_EXPORT_REQUEST = 601;
     private String pendingExportText;
 
@@ -76,9 +85,12 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().setHorizontalScrollBarEnabled(false);
         getBridge().getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
         getBridge().getWebView().setBackgroundColor(Color.TRANSPARENT);
-        getBridge().getWebView().addJavascriptInterface(new SystemBarsBridge(), "JiwenSystemBars");
-        getBridge().getWebView().addJavascriptInterface(new NativeSplashBridge(), "JiwenNativeSplash");
-        getBridge().getWebView().addJavascriptInterface(new FileExportBridge(), "JiwenFileExport");
+        if (!jsBridgesAttached) {
+            jsBridgesAttached = true;
+            getBridge().getWebView().addJavascriptInterface(new SystemBarsBridge(), "JiwenSystemBars");
+            getBridge().getWebView().addJavascriptInterface(new NativeSplashBridge(), "JiwenNativeSplash");
+            getBridge().getWebView().addJavascriptInterface(new FileExportBridge(), "JiwenFileExport");
+        }
     }
 
     private void updateSystemBarIconStyle(boolean darkMode) {
@@ -185,20 +197,32 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private class FileExportBridge {
+    public class FileExportBridge {
         @JavascriptInterface
         public void saveTextFile(String filename, String text, String mimeType) {
             runOnUiThread(() -> {
+                String safeName = sanitizeExportFilename(filename);
+                String safeMime = normalizeMimeType(mimeType);
+                String safeText = text == null ? "" : text;
                 try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        try {
+                            writeExportToDownloads(safeName, safeText, safeMime);
+                            dispatchExportResult(true, "文件已保存到「下载/几文」");
+                            return;
+                        } catch (Exception ignored) {
+                            // Fall back to the system document picker below.
+                        }
+                    }
                     if (pendingExportText != null) {
                         dispatchExportResult(false, "请先完成当前导出");
                         return;
                     }
-                    pendingExportText = text == null ? "" : text;
+                    pendingExportText = safeText;
                     Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType(normalizeMimeType(mimeType));
-                    intent.putExtra(Intent.EXTRA_TITLE, filename == null ? "jiwen-export.txt" : filename);
+                    intent.setType(safeMime);
+                    intent.putExtra(Intent.EXTRA_TITLE, safeName);
                     startActivityForResult(intent, CREATE_EXPORT_REQUEST);
                 } catch (Exception error) {
                     pendingExportText = null;
@@ -206,6 +230,68 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void shareTextFile(String filename, String text, String mimeType) {
+            runOnUiThread(() -> {
+                try {
+                    String safeName = sanitizeExportFilename(filename);
+                    File file = writeExportToCache(safeName, text == null ? "" : text);
+                    Uri uri = FileProvider.getUriForFile(
+                        MainActivity.this,
+                        getPackageName() + ".fileprovider",
+                        file
+                    );
+                    Intent intent = new Intent(Intent.ACTION_SEND);
+                    intent.setType(normalizeMimeType(mimeType));
+                    intent.putExtra(Intent.EXTRA_STREAM, uri);
+                    intent.putExtra(Intent.EXTRA_SUBJECT, safeName);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(intent, "分享导出文件"));
+                    dispatchExportResult(true, "已打开分享");
+                } catch (Exception error) {
+                    dispatchExportResult(false, "导出失败，请稍后重试");
+                }
+            });
+        }
+    }
+
+    private String sanitizeExportFilename(String filename) {
+        String clean = filename == null ? "" : filename.trim().replace('/', '_').replace('\\', '_');
+        return clean.isEmpty() ? "jiwen-export.txt" : clean;
+    }
+
+    private void writeExportToDownloads(String filename, String text, String mimeType) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+        values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
+        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/几文");
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("无法创建下载文件");
+        try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+            if (output == null) throw new IOException("无法打开下载文件");
+            output.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception error) {
+            getContentResolver().delete(uri, null, null);
+            if (error instanceof IOException) throw (IOException) error;
+            throw new IOException("无法写入下载文件", error);
+        }
+        ContentValues finished = new ContentValues();
+        finished.put(MediaStore.Downloads.IS_PENDING, 0);
+        getContentResolver().update(uri, finished, null, null);
+    }
+
+    private File writeExportToCache(String filename, String text) throws IOException {
+        File directory = new File(getCacheDir(), "exports");
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new IOException("无法创建导出目录");
+        }
+        File file = new File(directory, filename);
+        try (FileOutputStream output = new FileOutputStream(file)) {
+            output.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+        return file;
     }
 
     @Override

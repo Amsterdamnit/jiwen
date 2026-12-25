@@ -1,4 +1,4 @@
-import type { Asset, DailyCostMode, Settings } from '../types'
+import { getItemStatus, type Asset, type DailyCostMode, type Settings } from '../types'
 import { addLocalDays, diffLocalDays, toLocalDateKey } from './date'
 
 export interface ComputedAsset extends Asset {
@@ -87,12 +87,12 @@ export function summarizePortfolio(
     (asset) => asset.valueTrackingEnabled && asset.dailyCost !== null,
   )
   const totalPurchase = computed.reduce(
-    (total, asset) => total + (asset.valueTrackingEnabled ? asset.purchasePriceCny : 0),
+    (total, asset) => total + (asset.purchasePriceCny > 0 ? asset.purchasePriceCny : 0),
     0,
   )
   const recentYearStart = addLocalDays(todayKey, -364)
   const recentYearPurchase = computed.reduce((total, asset) => {
-    if (!asset.valueTrackingEnabled) return total
+    if (asset.purchasePriceCny <= 0) return total
     if (!/^\d{4}-\d{2}-\d{2}$/.test(asset.purchaseDate)) return total
     if (asset.purchaseDate < recentYearStart || asset.purchaseDate > todayKey) return total
     return total + asset.purchasePriceCny
@@ -163,7 +163,10 @@ export function groupAssetsByEvent(
         name,
         assets: computed,
         summary: summarizePortfolio(items, settings, todayKey),
-        soldTotal: items.reduce((total, item) => total + (item.soldPriceCny ?? 0), 0),
+        soldTotal: items.reduce(
+          (total, item) => total + (getItemStatus(item) === 'sold' ? item.soldPriceCny ?? 0 : 0),
+          0,
+        ),
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))

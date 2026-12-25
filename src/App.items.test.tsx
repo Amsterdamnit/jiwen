@@ -204,4 +204,23 @@ describe('item form fields, filters and event groups', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '新增物品' })).not.toBeInTheDocument())
     expect((await loadSettings()).archivedEvents).toEqual([])
   })
+
+  it('applies the selected item sort to items inside event groups', async () => {
+    await replaceAllData([
+      buildItem({ id: 'e1', name: 'B 相机', purchasePriceCny: 300, event: '摄影' }),
+      buildItem({ id: 'e2', name: 'A 镜头', purchasePriceCny: 100, event: '摄影' }),
+    ], { ...defaultSettings, hasSeededDemoData: true })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '清单' }, { timeout: 2500 }))
+
+    const findGroup = () => screen.getByRole('button', { name: /摄影/ }).closest('.event-group') as HTMLElement
+    fireEvent.click(within(findGroup()).getByRole('button', { name: /摄影/ }))
+    fireEvent.click(screen.getByRole('button', { name: '日均从高到低' }))
+    fireEvent.click(screen.getByRole('option', { name: '名称排序' }))
+
+    const cards = Array.from(findGroup().querySelectorAll('.asset-card'))
+    expect(cards).toHaveLength(2)
+    expect(cards[0]).toHaveTextContent('A 镜头')
+    expect(cards[1]).toHaveTextContent('B 相机')
+  })
 })

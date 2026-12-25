@@ -3,7 +3,8 @@ import { IosNative } from './ios-native'
 
 type JiwenExportWindow = Window & {
   JiwenFileExport?: {
-    saveTextFile: (filename: string, text: string, type: string) => void
+    saveTextFile?: (filename: string, text: string, type: string) => void
+    shareTextFile?: (filename: string, text: string, type: string) => void
   }
 }
 
@@ -16,8 +17,24 @@ export async function downloadTextFile(filename: string, text: string, type: str
   const nativeExport = (window as JiwenExportWindow).JiwenFileExport
 
   if (nativeExport) {
-    nativeExport.saveTextFile(filename, text, type)
-    return 'started'
+    let lastError: unknown
+    if (typeof nativeExport.saveTextFile === 'function') {
+      try {
+        nativeExport.saveTextFile(filename, text, type)
+        return 'started'
+      } catch (error) {
+        lastError = error
+      }
+    }
+    if (typeof nativeExport.shareTextFile === 'function') {
+      try {
+        nativeExport.shareTextFile(filename, text, type)
+        return 'started'
+      } catch (error) {
+        lastError = error
+      }
+    }
+    if (lastError) throw lastError
   }
 
   const blob = new Blob([text], { type })

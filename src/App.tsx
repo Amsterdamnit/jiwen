@@ -406,8 +406,11 @@ function App() {
     [settings.archivedEvents],
   )
   const eventGroups = useMemo(
-    () => groupAssetsByEvent(assets, settings, todayKey),
-    [assets, settings, todayKey],
+    () => groupAssetsByEvent(assets, settings, todayKey).map((group) => ({
+      ...group,
+      assets: sortComputedAssets(group.assets, sortKey),
+    })),
+    [assets, settings, todayKey, sortKey],
   )
   const activeEventGroups = useMemo(
     () => eventGroups.filter((group) => !archivedEventNames.has(group.name)),
@@ -762,8 +765,14 @@ function App() {
       return
     }
 
-    const purchasePriceCny = Number(formValues.purchasePriceCny)
+    const purchasePriceText = formValues.purchasePriceCny.trim()
+    const purchasePriceCny = purchasePriceText ? Number(purchasePriceText) : 0
     const purchaseDate = formValues.purchaseDate
+
+    if (purchasePriceText && (!Number.isFinite(purchasePriceCny) || purchasePriceCny < 0)) {
+      setFormError('购入金额必须是大于等于 0 的数字')
+      return
+    }
 
     if (purchaseDate && isFutureLocalDate(purchaseDate, todayKey)) {
       setFormError('购买时间不能晚于今天')
@@ -1983,6 +1992,7 @@ function AssetForm({
   onDeleteSubcategory: (category: Category, name: string) => Promise<boolean>
 }) {
   const recordLabel = values.kind === 'service' ? '服务' : '物品'
+  const [isCustomCategoryOpen, setIsCustomCategoryOpen] = useState(false)
 
   return (
     <div
@@ -2039,24 +2049,22 @@ function AssetForm({
                 >
                   <span>
                     <strong>计算日均成本</strong>
-                    <em>{values.valueTrackingEnabled ? '用购入金额和购买时间计算日均' : '保留购买时间，不参与成本统计'}</em>
+                    <em>{values.valueTrackingEnabled ? '用购入金额和购买时间计算日均' : '只记录购买信息，不计算日均'}</em>
                   </span>
                   <i />
                 </button>
 
                 <div className="value-fields open">
-                  <div className={values.valueTrackingEnabled ? 'field-grid' : 'field-grid single'}>
-                    {values.valueTrackingEnabled && (
-                      <label className="field">
-                        <span>购入金额</span>
-                        <input
-                          inputMode="decimal"
-                          placeholder="¥"
-                          value={values.purchasePriceCny}
-                          onChange={(event) => onChange({ ...values, purchasePriceCny: event.target.value })}
-                        />
-                      </label>
-                    )}
+                  <div className="field-grid">
+                    <label className="field">
+                      <span>购入金额</span>
+                      <input
+                        inputMode="decimal"
+                        placeholder="¥"
+                        value={values.purchasePriceCny}
+                        onChange={(event) => onChange({ ...values, purchasePriceCny: event.target.value })}
+                      />
+                    </label>
                     <div className="field">
                       <span>{values.valueTrackingEnabled ? '购买时间' : '购买时间（可选）'}</span>
                       <ThemeDatePicker
@@ -2174,6 +2182,7 @@ function AssetForm({
                   }
                   onAddCustomSubcategory={onAddCustomSubcategory}
                   onDeleteSubcategory={onDeleteSubcategory}
+                  onCustomPanelChange={setIsCustomCategoryOpen}
                 />
               </div>
 
@@ -2187,13 +2196,15 @@ function AssetForm({
           )}
         </div>
 
-        <div className="form-footer">
-          {error && <p className="form-error">{error}</p>}
-          <button className="save-button" type="button" onClick={onSave}>
-            <Check size={18} />
-            保存
-          </button>
-        </div>
+        {!isCustomCategoryOpen && (
+          <div className="form-footer">
+            {error && <p className="form-error">{error}</p>}
+            <button className="save-button" type="button" onClick={onSave}>
+              <Check size={18} />
+              保存
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -2512,7 +2523,7 @@ function AssetDetail({
               <span>{getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}</span>
               <span className={`item-status-badge ${status}`}>{itemStatusLabels[status]}</span>
             </div>
-            <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}</strong>
+            <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅记录'}</strong>
             <em>{formatHeldText(asset)}</em>
           </div>
         </div>
@@ -2522,13 +2533,17 @@ function AssetDetail({
           {asset.event && <DetailRow label="事件分类" value={asset.event} copyable />}
           <DetailRow label="日均计算" value={asset.valueTrackingEnabled ? '开启' : '关闭'} />
           {asset.purchaseDate && <DetailRow label="购买时间" value={asset.purchaseDate} copyable />}
-          {asset.valueTrackingEnabled && (
-            <>
-              <DetailRow label="购入金额" value={formatCny(asset.purchasePriceCny)} copyable />
-            </>
+          {(asset.valueTrackingEnabled || asset.purchasePriceCny > 0) && (
+            <DetailRow label="购入金额" value={formatCny(asset.purchasePriceCny)} copyable />
           )}
           {asset.purchasePlatform && <DetailRow label="购入平台" value={asset.purchasePlatform} copyable />}
-          {isEnded && asset.soldDate && <DetailRow label={endDateLabel} value={asset.soldDate} copyable />}
+          {isEnded && (
+            <DetailRow
+              label={endDateLabel}
+              value={asset.soldDate || '未记录'}
+              copyable={Boolean(asset.soldDate)}
+            />
+          )}
           {status === 'sold' && (asset.soldDate || (asset.soldPriceCny ?? 0) > 0) && (
             <DetailRow label="卖出价格" value={formatCny(asset.soldPriceCny ?? 0)} copyable />
           )}
@@ -2647,6 +2662,12 @@ function AssetCard({
   onOpen: (id: string) => void
 }) {
   const status = getItemStatus(asset)
+  const showPurchaseValue = asset.valueTrackingEnabled || asset.purchasePriceCny > 0
+  const metaParts = [
+    getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories),
+    ...(showPurchaseValue ? [formatCny(asset.purchasePriceCny)] : []),
+    formatHeldText(asset),
+  ]
 
   return (
     <button className="asset-card" type="button" onClick={() => onOpen(asset.id)}>
@@ -2654,14 +2675,10 @@ function AssetCard({
       <div className="asset-card-body">
         <div>
           <h3 className="user-copyable">{asset.name}</h3>
-          <p>
-            {getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}
-            {' · '}{asset.valueTrackingEnabled ? formatCny(asset.purchasePriceCny) : '仅收藏'}
-            {' · '}{formatHeldText(asset)}
-          </p>
+          <p>{metaParts.join(' · ')}</p>
         </div>
         <div className="asset-card-aside">
-          <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}</strong>
+          <strong>{asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅记录'}</strong>
           <span className={`item-status-badge ${status}`}>{itemStatusLabels[status]}</span>
         </div>
       </div>
@@ -2723,7 +2740,9 @@ function TimelineRow({
   onOpen: (id: string) => void
 }) {
   const recordDate = asset.purchaseDate || '未记录时间'
-  const recordValue = asset.valueTrackingEnabled ? formatCny(asset.purchasePriceCny).replace(/\.00$/, '') : null
+  const recordValue = asset.valueTrackingEnabled || asset.purchasePriceCny > 0
+    ? formatCny(asset.purchasePriceCny).replace(/\.00$/, '')
+    : null
   const nameCharacters = Array.from(asset.name)
   const displayName = nameCharacters.length > 15
     ? `${nameCharacters.slice(0, 12).join('')}...`
@@ -2759,7 +2778,7 @@ function TimelineRow({
         className="timeline-row-main"
         type="button"
         onClick={() => onOpen(asset.id)}
-        aria-label={`${asset.name}，${formatHeldText(asset)}，${asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}`}
+        aria-label={`${asset.name}，${formatHeldText(asset)}，${asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅记录'}`}
       >
         <CategoryEmblem category={asset.category} subcategory={asset.subcategory} customSubcategories={customSubcategories} size="collection" />
         <div className="timeline-copy">
@@ -2770,7 +2789,7 @@ function TimelineRow({
           </span>
         </div>
         <strong className={asset.valueTrackingEnabled ? 'timeline-value' : 'timeline-value collection-value'}>
-          {asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅收藏'}
+          {asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅记录'}
         </strong>
       </button>
     </div>
@@ -2849,6 +2868,7 @@ function CategoryPicker({
   onChange,
   onAddCustomSubcategory,
   onDeleteSubcategory,
+  onCustomPanelChange,
 }: {
   groups: ReturnType<typeof getCategoryGroups>
   customSubcategories: CustomSubcategory[]
@@ -2857,12 +2877,15 @@ function CategoryPicker({
   onChange: (category: Category, subcategory: Subcategory) => void
   onAddCustomSubcategory: (category: Category, name: string, previousName?: string) => Promise<Subcategory | null>
   onDeleteSubcategory: (category: Category, name: string) => Promise<boolean>
+  onCustomPanelChange?: (open: boolean) => void
 }) {
   const [isAdding, setIsAdding] = useState(false)
   const [editingCustomName, setEditingCustomName] = useState<string | undefined>()
   const [isSavingCustom, setIsSavingCustom] = useState(false)
   const [isDeletingCustom, setIsDeletingCustom] = useState(false)
   const savingCustomRef = useRef(false)
+
+  useEffect(() => () => onCustomPanelChange?.(false), [onCustomPanelChange])
   const [customName, setCustomName] = useState('')
   const [customError, setCustomError] = useState('')
   const [selectionSuppressed, setSelectionSuppressed] = useState(false)
@@ -2946,6 +2969,7 @@ function CategoryPicker({
     setEditingCustomName(undefined)
     setCustomName('')
     setCustomError('')
+    onCustomPanelChange?.(false)
   }
 
   function closeCustomWithoutSelection() {
@@ -3075,6 +3099,7 @@ function CategoryPicker({
                   setIsAdding(true)
                   setSelectionSuppressed(true)
                   setCustomError('')
+                  onCustomPanelChange?.(true)
                 }}
               >
                 <span className="emoji-emblem small">
@@ -3112,6 +3137,7 @@ function CategoryPicker({
                 setCustomName(selectedCustom.name)
                 setCustomError('')
                 setIsAdding(true)
+                onCustomPanelChange?.(true)
               }}
             >
               <Edit3 size={14} /> 编辑种类
