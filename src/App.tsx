@@ -96,6 +96,7 @@ import {
   type ComputedService,
 } from './lib/service-utils'
 import {
+  activeItemCategories,
   categoryGroups,
   defaultCategory,
   defaultSubcategory,
@@ -156,9 +157,8 @@ const serviceSortOptions: SortOption<ServiceSortKey>[] = [
   { value: 'name-asc', label: '名称排序' },
 ]
 
-// The list header keeps only the three most-used quick filters. Items in other
-// categories remain visible under 全部.
-const listFilterCategories = ['全部', '数码', '运动'] as const
+// Every selectable category gets a quick filter; the row scrolls horizontally.
+const listFilterCategories: readonly string[] = ['全部', ...activeItemCategories]
 
 const emptyForm: AssetFormValues = {
   kind: 'item',

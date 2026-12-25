@@ -66,15 +66,20 @@ describe('scene-based category compatibility', () => {
     expect(normalizeCategoryPair('家电', '平底锅')).toEqual({ category: '家电', subcategory: '平底锅' })
   })
 
-  it('retains 89 selectable built-in kinds across five categories without duplicate entries', () => {
+  it('offers every built-in kind across eleven categories without duplicates inside a category', () => {
     const groups = getSelectableCategoryGroups()
-    expect(groups.map((group) => getCategoryDisplayName(group.name))).toEqual(['数码', '家居', '穿戴', '运动', '日用'])
-    expect(groups.map((group) => group.items.length)).toEqual([28, 24, 13, 13, 11])
+    expect(groups.map((group) => getCategoryDisplayName(group.name))).toEqual([
+      '数码', '家居', '穿戴', '运动', '日用', '个护', '饮食', '出行', '工具', '文娱', '凭证',
+    ])
+    expect(groups.map((group) => group.items.length)).toEqual([28, 24, 14, 19, 11, 7, 8, 6, 6, 9, 6])
     const names = groups.flatMap((group) => group.items.map((kind) => kind.name))
-    expect(names).toHaveLength(89)
-    expect(new Set(names).size).toBe(names.length)
-    expect(names).not.toContain('首饰')
-    expect(names).not.toContain('露营')
+    expect(names).toHaveLength(138)
+    expect(names).toContain('首饰')
+    expect(names).toContain('露营')
+    expect(names).toContain('图书')
+    for (const group of groups) {
+      expect(new Set(group.items.map((kind) => kind.name)).size).toBe(group.items.length)
+    }
   })
 
   it('does not move same-named custom kinds from unrelated source categories', () => {

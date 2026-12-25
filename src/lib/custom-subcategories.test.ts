@@ -91,7 +91,9 @@ describe('custom kind persistence', () => {
     const saved = await loadAssets()
     const settings = await loadSettings()
     expect(saved.map((asset) => [asset.category, asset.subcategory])).toEqual(custom.map((kind) => [kind.category, kind.name]))
-    expect(filterAssets(saved, '', '日用').map((asset) => asset.id)).toEqual(['legacy-0', 'legacy-1'])
+    expect(filterAssets(saved, '', '个护').map((asset) => asset.id)).toEqual(['legacy-0'])
+    expect(filterAssets(saved, '', '文娱').map((asset) => asset.id)).toEqual(['legacy-1'])
+    expect(filterAssets(saved, '', '日用')).toHaveLength(0)
     for (const kind of custom) {
       expect(settings.customSubcategories.find((item) => item.category === kind.category && item.name === kind.name)?.iconKey).toBe(kind.iconKey)
       expect(getSubcategoryMeta(kind.name, settings.customSubcategories, kind.category)).toMatchObject({

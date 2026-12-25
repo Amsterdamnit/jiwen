@@ -116,13 +116,15 @@ describe('item form fields, filters and event groups', () => {
     expect(within(detail).getByText('卖出价格').closest('.detail-row')).toHaveTextContent('¥800.00')
   })
 
-  it('shows three quick categories and the compact sort control on one row', async () => {
+  it('shows every category filter and the compact sort control on one row', async () => {
     await replaceAllData([buildItem({ id: 'a', name: '手机 A' })], { ...defaultSettings, hasSeededDemoData: true })
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '清单' }, { timeout: 2500 }))
 
     const categoryGroup = screen.getByLabelText('分类筛选')
-    expect(Array.from(categoryGroup.querySelectorAll('button')).map((button) => button.textContent)).toEqual(['全部', '数码', '运动'])
+    expect(Array.from(categoryGroup.querySelectorAll('button')).map((button) => button.textContent)).toEqual([
+      '全部', '数码', '家居', '穿戴', '运动', '日用', '个护', '饮食', '出行', '工具', '文娱', '凭证',
+    ])
     const sortTrigger = screen.getByRole('button', { name: '日均从高到低' })
     const row = categoryGroup.closest('.filter-sort-row')
     expect(row).not.toBeNull()

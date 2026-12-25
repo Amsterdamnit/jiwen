@@ -201,7 +201,21 @@ export const categoryGroups = [
   },
 ] as const
 
-export const activeItemCategories = ['数码', '家电', '穿戴', '运动', '日用'] as const
+// Every built-in category is selectable. 「其他」 stays a legacy alias that
+// normalizes to 日用, so it is not offered as a separate choice.
+export const activeItemCategories = [
+  '数码',
+  '家电',
+  '穿戴',
+  '运动',
+  '日用',
+  '个护',
+  '饮食',
+  '出行',
+  '工具',
+  '文娱',
+  '凭证',
+] as const
 
 export const categories = categoryGroups.map((group) => group.name)
 
@@ -362,9 +376,6 @@ export type CategoryIconKey =
   | 'uncategorized'
   | 'temporary'
 
-// Kept for old records, but not offered when creating a new item.
-export const legacyOnlyItemNames = new Set(['首饰', '健身', '球类', '露营', '钓具', '滑雪', '户外'])
-
 export interface CategoryItem {
   name: Subcategory
   emoji: string
@@ -499,15 +510,7 @@ export function getSelectableCategoryGroups(
   deletedSubcategories: DeletedSubcategory[] = [],
 ): CategoryGroup[] {
   const groups = getCategoryGroups(customSubcategories, deletedSubcategories)
-  return activeItemCategories.map((name) => {
-    const group = groups.find((entry) => entry.name === name)!
-    return {
-      ...group,
-      items: group.items.filter((item) => !legacyOnlyItemNames.has(item.name)
-        || customSubcategories.some((custom) => canonicalizeItemCategoryPair(custom.category, custom.name).category === name
-          && custom.name === item.name)),
-    }
-  })
+  return activeItemCategories.map((name) => groups.find((entry) => entry.name === name)!)
 }
 
 export function getDefaultSubcategory(category: Category): Subcategory {

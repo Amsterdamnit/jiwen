@@ -62,16 +62,15 @@ describe('wearable categories', () => {
     expect(normalizeAsset({ ...item, category: '数码', subcategory: '服装' })).toMatchObject({ category: '数码', subcategory: '服装' })
   })
 
-  it('adds and filters a wearable item without exposing the old jewellery option on a new form', async () => {
+  it('offers all wearable kinds including historical jewellery and saves a new item', async () => {
     storage.loadAssets.mockResolvedValue([])
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '新增物品' }, { timeout: 2500 }))
     const form = screen.getByRole('dialog', { name: '新增物品' })
     fireEvent.click(within(form).getByRole('button', { name: '穿戴' }))
-    for (const label of ['服装', '鞋', '包', '眼镜', '腕表']) {
+    for (const label of ['服装', '鞋', '包', '眼镜', '腕表', '首饰']) {
       expect(within(form).getByRole('button', { name: label })).toBeInTheDocument()
     }
-    expect(within(form).queryByRole('button', { name: '首饰' })).not.toBeInTheDocument()
     fireEvent.click(within(form).getByRole('button', { name: '鞋' }))
     fireEvent.change(within(form).getByPlaceholderText('例如工作电脑、通勤耳机'), { target: { value: '一双鞋' } })
     fireEvent.click(within(form).getByRole('switch', { name: /计算日均成本/ }))
@@ -114,15 +113,17 @@ describe('wearable categories', () => {
     })))
   })
 
-  it('offers the five agreed categories and saves a new sport kind through list filtering', async () => {
+  it('offers every category tab and saves a new sport kind through list filtering', async () => {
     storage.loadAssets.mockResolvedValue([])
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '新增物品' }, { timeout: 2500 }))
     const form = screen.getByRole('dialog', { name: '新增物品' })
-    expect(Array.from(form.querySelectorAll('.primary-tabs button')).map((button) => button.textContent)).toEqual(['数码', '家居', '穿戴', '运动', '日用'])
+    expect(Array.from(form.querySelectorAll('.primary-tabs button')).map((button) => button.textContent)).toEqual([
+      '数码', '家居', '穿戴', '运动', '日用', '个护', '饮食', '出行', '工具', '文娱', '凭证',
+    ])
     fireEvent.click(within(form).getByRole('button', { name: '运动' }))
-    expect(within(form).queryByRole('button', { name: '露营' })).not.toBeInTheDocument()
-    expect(within(form).queryByRole('button', { name: '健身' })).not.toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: '露营' })).toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: '健身' })).toBeInTheDocument()
     fireEvent.click(within(form).getByRole('button', { name: '头灯' }))
     fireEvent.change(within(form).getByPlaceholderText('例如工作电脑、通勤耳机'), { target: { value: '夜跑头灯' } })
     fireEvent.click(within(form).getByRole('switch', { name: /计算日均成本/ }))
@@ -152,13 +153,14 @@ describe('wearable categories', () => {
     })))
   })
 
-  it('finds a historical hidden category in Daily and keeps it editable with its custom icon', async () => {
+  it('filters a historical 文娱 item under its own category and keeps it editable with its custom icon', async () => {
     storage.loadAssets.mockResolvedValue([{ ...item, category: '文娱', subcategory: '随身盒' }])
     storage.loadSettings.mockResolvedValue({ dailyCostMode: 'inclusive', theme: 'system', hasSeededDemoData: true,
       customSubcategories: [{ category: '文娱', name: '随身盒', emoji: '', iconKey: 'books' }],
     })
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '清单' }, { timeout: 2500 }))
+    fireEvent.click(within(screen.getByLabelText('分类筛选')).getByRole('button', { name: '文娱' }))
     fireEvent.click(screen.getByRole('button', { name: /历史物品/ }))
     fireEvent.click(within(screen.getByRole('dialog', { name: '物品详情' })).getByRole('button', { name: '编辑' }))
     const form = screen.getByRole('dialog', { name: '编辑物品' })
