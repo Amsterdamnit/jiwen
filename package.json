@@ -1,7 +1,7 @@
 {
   "name": "jiwen",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "本地优先的个人物品、订阅与日常记账管理工具（几文 JiWen）",
   "license": "MIT",
   "type": "module",
@@ -13,8 +13,9 @@
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run lint && npm test && npm run build && npm run test:built",
+    "check": "npm run lint && npm test && npm run build && node scripts/check-release-version.mjs && npm run test:built",
     "android:sync": "npm run build && npx cap sync android",
+    "android:assemble": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "capture:screenshots": "node scripts/capture-product-screenshots.mjs"
   },
   "dependencies": {
