@@ -1508,12 +1508,13 @@ function HomeView({
 
           <div className="timeline-scroll" aria-label="按持有时间排列的物品">
             {timelineAssets.length ? (
-              <div className="timeline-list">
+              <div className="timeline-list item-timeline-list">
                 {timelineAssets.map((asset, index) => (
                   <TimelineRow
                     key={asset.id}
                     asset={asset}
                     index={index}
+                    maxDays={longestHeldAsset?.daysHeld ?? 0}
                     durationUnit={durationUnit}
                     customSubcategories={customSubcategories}
                     onToggleDuration={() => setDurationUnit((current) => current === 'days' ? 'years' : 'days')}
@@ -2782,6 +2783,7 @@ function ServiceCard({
 function TimelineRow({
   asset,
   index,
+  maxDays,
   durationUnit,
   customSubcategories,
   onToggleDuration,
@@ -2789,6 +2791,7 @@ function TimelineRow({
 }: {
   asset: ComputedAsset
   index: number
+  maxDays: number
   durationUnit: 'days' | 'years'
   customSubcategories: CustomSubcategory[]
   onToggleDuration: () => void
@@ -2798,11 +2801,7 @@ function TimelineRow({
   const recordValue = asset.valueTrackingEnabled || asset.purchasePriceCny > 0
     ? formatCny(asset.purchasePriceCny).replace(/\.00$/, '')
     : null
-  const nameCharacters = Array.from(asset.name)
-  const displayName = nameCharacters.length > 15
-    ? `${nameCharacters.slice(0, 12).join('')}...`
-    : asset.name
-  const usesCompactName = nameCharacters.length >= 13
+  const usesCompactName = Array.from(asset.name).length >= 13
   const durationValue = asset.daysHeld === null
     ? '—'
     : durationUnit === 'years'
@@ -2811,10 +2810,21 @@ function TimelineRow({
         : (asset.daysHeld / 365).toFixed(1)
       : String(asset.daysHeld)
   const durationLabel = asset.daysHeld === null ? '' : durationUnit === 'years' ? '年' : '天'
+  const durationRatio = asset.daysHeld === null || maxDays <= 0
+    ? 0
+    : Math.min(1, Math.max(0.06, asset.daysHeld / maxDays))
+  const status = getItemStatus(asset)
+  const dailyCost = asset.valueTrackingEnabled ? asset.dailyCost : null
+  const platform = asset.purchasePlatform?.trim()
+  const metaParts: Array<{ text: string; copyable: boolean }> = [
+    { text: recordDate, copyable: Boolean(asset.purchaseDate) },
+    ...(platform ? [{ text: platform, copyable: true }] : []),
+    ...(recordValue ? [{ text: recordValue, copyable: true }] : []),
+  ]
 
   return (
     <div
-      className="timeline-row"
+      className={`timeline-row item-timeline-row status-${status}`}
       style={{ '--timeline-index': index } as CSSProperties}
     >
       <button
@@ -2825,6 +2835,9 @@ function TimelineRow({
       >
         <strong>{durationValue}</strong>
         <small>{durationLabel}</small>
+        <span className="timeline-duration-bar" aria-hidden="true">
+          <i style={{ width: `${Math.round(durationRatio * 100)}%` }} />
+        </span>
       </button>
       <span className="timeline-rail" aria-hidden="true">
         <i />
@@ -2835,17 +2848,28 @@ function TimelineRow({
         onClick={() => onOpen(asset.id)}
         aria-label={`${asset.name}，${formatHeldText(asset)}，${asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅记录'}`}
       >
-        <CategoryEmblem category={asset.category} subcategory={asset.subcategory} customSubcategories={customSubcategories} size="collection" />
-        <div className="timeline-copy">
-          <h3 className={`${usesCompactName ? 'compact-name ' : ''}user-copyable`}>{displayName}</h3>
-          <span className="timeline-records">
-            <span className={asset.purchaseDate ? 'user-copyable' : undefined}>{recordDate}</span>
-            {recordValue && <span className="user-copyable">{recordValue}</span>}
-          </span>
+        <div className="timeline-card-head">
+          <CategoryEmblem category={asset.category} subcategory={asset.subcategory} customSubcategories={customSubcategories} size="collection" />
+          <div className="timeline-copy">
+            <h3 className={`${usesCompactName ? 'compact-name ' : ''}user-copyable`}>{asset.name}</h3>
+          </div>
+          <span className={`item-status-badge timeline-status ${status}`}>{itemStatusLabels[status]}</span>
         </div>
-        <strong className={asset.valueTrackingEnabled ? 'timeline-value' : 'timeline-value collection-value'}>
-          {asset.valueTrackingEnabled ? formatAssetDailyCost(asset) : '仅记录'}
-        </strong>
+        <div className="timeline-card-foot">
+          <span className="timeline-records">
+            {metaParts.map((part, partIndex) => (
+              <span key={`${part.text}-${partIndex}`} className={part.copyable ? 'user-copyable' : undefined}>{part.text}</span>
+            ))}
+          </span>
+          {dailyCost !== null ? (
+            <strong className="timeline-value">
+              <span>{formatCny(dailyCost)}</span>
+              <small>/天</small>
+            </strong>
+          ) : (
+            <strong className="timeline-value collection-value">仅记录</strong>
+          )}
+        </div>
       </button>
     </div>
   )

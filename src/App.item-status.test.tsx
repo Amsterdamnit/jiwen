@@ -279,4 +279,40 @@ describe('item status, form order and category management', () => {
     expect(within(detail).getByText('卖出价格').closest('.detail-row')).toHaveTextContent('¥20.00')
     expect(within(detail).getByText('购入金额').closest('.detail-row')).toHaveTextContent('¥43.00')
   })
+
+  it('renders the home timeline as status cards with scaled duration bars', async () => {
+    await replaceAllData([
+      buildItem({ id: 'old', name: '旧相机', purchasePriceCny: 1000, purchaseDate: '2026-01-01', purchasePlatform: '京东' }),
+      buildItem({
+        id: 'new',
+        name: '新耳机',
+        purchasePriceCny: 200,
+        purchaseDate: '2026-12-20',
+        purchasePlatform: '淘宝',
+        endReason: 'retired',
+        soldDate: '2026-12-24',
+        soldPriceCny: 0,
+      }),
+    ], { ...defaultSettings, hasSeededDemoData: true })
+    render(<App />)
+    await screen.findByRole('heading', { name: '拥有时长' }, { timeout: 2500 })
+
+    const timeline = document.querySelector('.item-timeline-list') as HTMLElement
+    const oldCard = within(timeline).getByRole('button', { name: /旧相机/ })
+    const oldRow = oldCard.closest('.item-timeline-row') as HTMLElement
+    const newCard = within(timeline).getByRole('button', { name: /新耳机/ })
+    const newRow = newCard.closest('.item-timeline-row') as HTMLElement
+
+    expect(oldRow).toHaveClass('status-in-use')
+    expect(oldRow.querySelector('.timeline-status.in-use')).toHaveTextContent('使用中')
+    expect(oldCard).toHaveTextContent('2026-01-01')
+    expect(oldCard).toHaveTextContent('京东')
+    expect(oldRow.querySelector('.timeline-duration-bar i')).toHaveStyle({ width: '100%' })
+    expect(oldCard.querySelector('.timeline-value')).toHaveTextContent('/天')
+
+    expect(newRow).toHaveClass('status-retired')
+    expect(newRow.querySelector('.timeline-status')).toHaveTextContent('已停用')
+    expect(newCard).toHaveTextContent('淘宝')
+    expect(newRow.querySelector('.timeline-duration-bar i')).toHaveStyle({ width: '6%' })
+  })
 })
