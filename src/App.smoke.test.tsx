@@ -114,6 +114,7 @@ describe('App startup', () => {
     expect(within(itemPage).getByText('陪伴最久')).toBeInTheDocument()
     expect(itemPage.querySelector('.overview-item-name')).toHaveTextContent('家用冰箱')
     expect(within(itemPage).queryByText('日均持有成本')).not.toBeInTheDocument()
+    expect(itemPage.querySelector('.time-insight')).toBeNull()
     expect(within(itemPage).getByRole('button', { name: /工作笔记本.*¥.*\/天/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '计算说明' })).not.toBeInTheDocument()
   })

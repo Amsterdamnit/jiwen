@@ -315,6 +315,13 @@ describe('item status, form order and category management', () => {
     expect(oldCard).toHaveTextContent('2026-01-01')
     expect(oldCard).toHaveTextContent('京东')
     expect(oldCard.querySelector('.timeline-value')).toHaveTextContent('/天')
+    // 底部信息分两行：上行日期 · 平台，下行购入金额；旧的三段并排结构已移除。
+    expect(oldCard.querySelector('.timeline-records')).toBeNull()
+    const oldMetaLines = oldCard.querySelectorAll('.timeline-meta-line')
+    expect(oldMetaLines).toHaveLength(2)
+    expect(oldMetaLines[0]).toHaveTextContent('2026-01-01')
+    expect(oldMetaLines[0]).toHaveTextContent('京东')
+    expect(oldMetaLines[1]).toHaveTextContent('¥1,000')
 
     // 时长胶囊只保留「数字 + 单位」同行显示，比例横条已移除。
     const oldDuration = oldRow.querySelector('.timeline-duration') as HTMLElement

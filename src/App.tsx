@@ -1317,7 +1317,6 @@ function HomeView({
     if (asset.daysHeld === null) return longest
     return longest === null || asset.daysHeld > (longest.daysHeld ?? -1) ? asset : longest
   }, null)
-  const insightAsset = summary.leastValue ?? summary.bestValue
   const totalValueText = formatCny(summary.totalPurchase).replace(/\.00$/, '')
   const recentYearValueText = formatCny(summary.recentYearPurchase).replace(/\.00$/, '')
   const timelineServices = sortServicesByEvent(services)
@@ -1485,20 +1484,6 @@ function HomeView({
                 </span>
               </div>
             </div>
-
-            {insightAsset && (
-              <button className="time-insight" type="button" onClick={() => onOpenAsset(insightAsset.id)}>
-                <span className="time-insight-icon" aria-hidden="true">
-                  <InsightBulbIcon />
-                </span>
-                <span className="time-insight-copy">
-                  <strong>{insightAsset.name}</strong>
-                  <small>当前日均持有成本最高。</small>
-                </span>
-                <ChevronRight size={18} aria-hidden="true" />
-              </button>
-            )}
-            {!insightAsset && <div className="time-insight-placeholder" aria-hidden="true" />}
 
             <div className="timeline-heading">
               <h2>拥有时长</h2>
@@ -2809,11 +2794,6 @@ function TimelineRow({
   const status = getItemStatus(asset)
   const dailyCost = asset.valueTrackingEnabled ? asset.dailyCost : null
   const platform = asset.purchasePlatform?.trim()
-  const metaParts: Array<{ text: string; copyable: boolean }> = [
-    { text: recordDate, copyable: Boolean(asset.purchaseDate) },
-    ...(platform ? [{ text: platform, copyable: true }] : []),
-    ...(recordValue ? [{ text: recordValue, copyable: true }] : []),
-  ]
 
   return (
     <div
@@ -2846,10 +2826,19 @@ function TimelineRow({
           <span className={`item-status-badge timeline-status ${status}`}>{itemStatusLabels[status]}</span>
         </div>
         <div className="timeline-card-foot">
-          <span className="timeline-records">
-            {metaParts.map((part, partIndex) => (
-              <span key={`${part.text}-${partIndex}`} className={part.copyable ? 'user-copyable' : undefined}>{part.text}</span>
-            ))}
+          <span className="timeline-meta">
+            <span className="timeline-meta-line">
+              <span className={asset.purchaseDate ? 'timeline-meta-date user-copyable' : 'timeline-meta-date'}>{recordDate}</span>
+              {platform && (
+                <>
+                  <i className="timeline-meta-dot" aria-hidden="true">·</i>
+                  <span className="timeline-meta-platform user-copyable">{platform}</span>
+                </>
+              )}
+            </span>
+            {recordValue && (
+              <span className="timeline-meta-line timeline-meta-price user-copyable">{recordValue}</span>
+            )}
           </span>
           {dailyCost !== null ? (
             <strong className="timeline-value">
