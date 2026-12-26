@@ -2579,7 +2579,7 @@ function AssetDetail({
           <DetailRow label="分类" value={`${getCategoryDisplayName(asset.category)} / ${getSubcategoryDisplayName(asset.category, asset.subcategory, customSubcategories)}`} />
           {asset.event && <DetailRow label="事件分类" value={asset.event} copyable />}
           {asset.event && asset.alsoInMainList && (
-            <DetailRow label="主清单显示" value="同时显示（总览只计一次）" />
+            <DetailRow label="主清单显示" value="同时显示" />
           )}
           <DetailRow label="日均计算" value={asset.valueTrackingEnabled ? '开启' : '关闭'} />
           {asset.purchaseDate && <DetailRow label="购买时间" value={asset.purchaseDate} copyable />}
