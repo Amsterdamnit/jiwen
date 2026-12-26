@@ -1,5 +1,34 @@
 apply plugin: 'com.android.application'
 
+// --- Release signing -------------------------------------------------------
+// The keystore and its passwords live outside the repo, next to the SSH keys
+// on the Windows host. Resolution order:
+//   1. JIWEN_KEYSTORE_PROPERTIES env var
+//   2. android/keystore.properties (gitignored)
+//   3. ~/.ssh/jiwen-release.properties
+//   4. /mnt/c/Users/<user>/.ssh/jiwen-release.properties (WSL -> Windows)
+def releaseKeystoreCandidates = []
+def envKeystoreProperties = System.getenv('JIWEN_KEYSTORE_PROPERTIES')
+if (envKeystoreProperties) releaseKeystoreCandidates.add(new File(envKeystoreProperties))
+releaseKeystoreCandidates.add(new File(rootProject.projectDir, 'keystore.properties'))
+releaseKeystoreCandidates.add(new File(System.getProperty('user.home'), '.ssh/jiwen-release.properties'))
+def windowsUsersDir = new File('/mnt/c/Users')
+if (windowsUsersDir.isDirectory()) {
+    windowsUsersDir.listFiles()?.sort().each { dir ->
+        if (dir.isDirectory()) releaseKeystoreCandidates.add(new File(dir, '.ssh/jiwen-release.properties'))
+    }
+}
+def releaseKeystorePropertiesFile = releaseKeystoreCandidates.find { it.isFile() }
+def releaseKeystoreProperties = null
+if (releaseKeystorePropertiesFile != null) {
+    releaseKeystoreProperties = new Properties()
+    releaseKeystorePropertiesFile.withInputStream { stream -> releaseKeystoreProperties.load(stream) }
+    logger.lifecycle("Release signing config: ${releaseKeystorePropertiesFile}")
+} else {
+    logger.lifecycle('Release signing config not found; release builds will be unsigned.')
+}
+// ---------------------------------------------------------------------------
+
 android {
     namespace = "app.jiwen.mobile"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +36,8 @@ android {
         applicationId "app.jiwen.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 16
-        versionName "2.1.1"
+        versionCode 17
+        versionName "2.1.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +45,31 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (releaseKeystoreProperties != null) {
+                storeFile file(releaseKeystoreProperties['storeFile'])
+                storePassword releaseKeystoreProperties['storePassword']
+                keyAlias releaseKeystoreProperties['keyAlias']
+                keyPassword releaseKeystoreProperties['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (releaseKeystoreProperties != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+tasks.matching { it.name == 'assembleRelease' || it.name == 'bundleRelease' }.configureEach {
+    doFirst {
+        if (releaseKeystoreProperties == null) {
+            throw new GradleException('未找到 release 签名配置 jiwen-release.properties，无法打包正式版。')
         }
     }
 }
