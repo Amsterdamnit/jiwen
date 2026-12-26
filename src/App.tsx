@@ -1502,7 +1502,6 @@ function HomeView({
 
             <div className="timeline-heading">
               <h2>拥有时长</h2>
-              <span>日均成本</span>
             </div>
           </div>
 
@@ -1514,7 +1513,6 @@ function HomeView({
                     key={asset.id}
                     asset={asset}
                     index={index}
-                    maxDays={longestHeldAsset?.daysHeld ?? 0}
                     durationUnit={durationUnit}
                     customSubcategories={customSubcategories}
                     onToggleDuration={() => setDurationUnit((current) => current === 'days' ? 'years' : 'days')}
@@ -2783,7 +2781,6 @@ function ServiceCard({
 function TimelineRow({
   asset,
   index,
-  maxDays,
   durationUnit,
   customSubcategories,
   onToggleDuration,
@@ -2791,7 +2788,6 @@ function TimelineRow({
 }: {
   asset: ComputedAsset
   index: number
-  maxDays: number
   durationUnit: 'days' | 'years'
   customSubcategories: CustomSubcategory[]
   onToggleDuration: () => void
@@ -2810,9 +2806,6 @@ function TimelineRow({
         : (asset.daysHeld / 365).toFixed(1)
       : String(asset.daysHeld)
   const durationLabel = asset.daysHeld === null ? '' : durationUnit === 'years' ? '年' : '天'
-  const durationRatio = asset.daysHeld === null || maxDays <= 0
-    ? 0
-    : Math.min(1, Math.max(0.06, asset.daysHeld / maxDays))
   const status = getItemStatus(asset)
   const dailyCost = asset.valueTrackingEnabled ? asset.dailyCost : null
   const platform = asset.purchasePlatform?.trim()
@@ -2835,9 +2828,6 @@ function TimelineRow({
       >
         <strong>{durationValue}</strong>
         <small>{durationLabel}</small>
-        <span className="timeline-duration-bar" aria-hidden="true">
-          <i style={{ width: `${Math.round(durationRatio * 100)}%` }} />
-        </span>
       </button>
       <span className="timeline-rail" aria-hidden="true">
         <i />

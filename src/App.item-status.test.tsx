@@ -280,7 +280,8 @@ describe('item status, form order and category management', () => {
     expect(within(detail).getByText('购入金额').closest('.detail-row')).toHaveTextContent('¥43.00')
   })
 
-  it('renders the home timeline as status cards with scaled duration bars', async () => {
+  it('renders the home timeline as status cards with single-line durations', async () => {
+    const longName = '超长名称测试这是一个名字非常非常非常非常非常长的数码产品用来验证卡片布局是否会被撑破'
     await replaceAllData([
       buildItem({ id: 'old', name: '旧相机', purchasePriceCny: 1000, purchaseDate: '2026-01-01', purchasePlatform: '京东' }),
       buildItem({
@@ -293,26 +294,42 @@ describe('item status, form order and category management', () => {
         soldDate: '2026-12-24',
         soldPriceCny: 0,
       }),
+      buildItem({ id: 'long', name: longName, purchasePriceCny: 500, purchaseDate: '2026-03-01' }),
     ], { ...defaultSettings, hasSeededDemoData: true })
     render(<App />)
-    await screen.findByRole('heading', { name: '拥有时长' }, { timeout: 2500 })
+    const heading = await screen.findByRole('heading', { name: '拥有时长' }, { timeout: 2500 })
+    const headingRow = heading.closest('.timeline-heading') as HTMLElement
+    expect(headingRow).toHaveTextContent(/^拥有时长$/)
+    expect(within(headingRow).queryByText('日均成本')).not.toBeInTheDocument()
 
     const timeline = document.querySelector('.item-timeline-list') as HTMLElement
     const oldCard = within(timeline).getByRole('button', { name: /旧相机/ })
     const oldRow = oldCard.closest('.item-timeline-row') as HTMLElement
     const newCard = within(timeline).getByRole('button', { name: /新耳机/ })
     const newRow = newCard.closest('.item-timeline-row') as HTMLElement
+    const longCard = within(timeline).getByRole('button', { name: /超长名称测试/ })
+    const longRow = longCard.closest('.item-timeline-row') as HTMLElement
 
     expect(oldRow).toHaveClass('status-in-use')
     expect(oldRow.querySelector('.timeline-status.in-use')).toHaveTextContent('使用中')
     expect(oldCard).toHaveTextContent('2026-01-01')
     expect(oldCard).toHaveTextContent('京东')
-    expect(oldRow.querySelector('.timeline-duration-bar i')).toHaveStyle({ width: '100%' })
     expect(oldCard.querySelector('.timeline-value')).toHaveTextContent('/天')
+
+    // 时长胶囊只保留「数字 + 单位」同行显示，比例横条已移除。
+    const oldDuration = oldRow.querySelector('.timeline-duration') as HTMLElement
+    expect(oldDuration.querySelector('strong')).toHaveTextContent(/^\d+$/)
+    expect(oldDuration.querySelector('small')).toHaveTextContent('天')
+    expect(oldDuration.querySelector('.timeline-duration-bar')).toBeNull()
+    expect(oldRow.querySelector('.timeline-duration-bar')).toBeNull()
 
     expect(newRow).toHaveClass('status-retired')
     expect(newRow.querySelector('.timeline-status')).toHaveTextContent('已停用')
     expect(newCard).toHaveTextContent('淘宝')
-    expect(newRow.querySelector('.timeline-duration-bar i')).toHaveStyle({ width: '6%' })
+
+    // 超长名称仍收在卡片头部内，由名称区负责省略。
+    const longHead = longRow.querySelector('.timeline-card-head') as HTMLElement
+    expect(longHead.querySelector('.timeline-copy h3')).toHaveTextContent(longName)
+    expect(longHead.querySelector('.timeline-status')).toHaveTextContent('使用中')
   })
 })
